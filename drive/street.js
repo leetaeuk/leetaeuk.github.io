@@ -1,6 +1,6 @@
 // 팔공로~롯데아울렛 구간: 대구3D지도와 항공사진을 눈으로 보고 배치한 주차장, 갓길 주차, 아울렛 광장과 탑. 위치와 크기는 눈대중(추정)이다.
 import * as THREE from 'three';
-export const inTown = (x, y) => window.REGION === 'bongmu' && x > -760 && x < 160 && y > -480 && y < 620;                       // 이시아폴리스: 전선이 땅에 묻힌 새 동네
+export const inTown = (x, y) => window.BM && x > -760 && x < 160 && y > -480 && y < 620;                       // 이시아폴리스: 전선이 땅에 묻힌 새 동네
 export const parkEdge = e => e.c === 6 && e.w >= 10.5 && inTown(e.p[0], e.p[1]) ? 2.2 : 0;         // 양쪽 갓길 주차 폭
 export const laneMid = e => (e.w / 2 - parkEdge(e)) / 2;
 export function street({ Geo, tex, std, col, rand, R, at, terr, aiGeo, aiMat, paint, addWall, scene, MOBILE }) {

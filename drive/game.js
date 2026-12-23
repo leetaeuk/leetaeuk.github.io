@@ -10,7 +10,7 @@ const wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 const rand = s => { s = Math.sin(s * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const ui = {}; for (const e of document.querySelectorAll('[id]')) ui[e.id] = e;   // DOM은 한 번만 찾는다
 
-const BM = window.REGION === 'bongmu', START = { gangnam: [-45, 130], haeundae: [0, 0] };
+const BM = window.BM, START = { gangnam: [-45, 130], haeundae: [0, 0] };
 const MOBILE = matchMedia('(pointer: coarse)').matches;          // 휴대폰은 나무 수와 그림자 해상도를 줄인다
 const TX = {}, IMG = ['apt', 'gable', 'office', 'villa', 'house', 'panel', 'shop', 'ts', 'wa', 'was', 'tsg', 'cw', 'mp', 'ht', 'strip', 'dot', 'mall'].flatMap(n => [n, n + '_n', n + '_m']).concat(['asphalt', 'asphalt_n', 'paver', 'paver_n', 'concrete', 'canopy', 'canopy_n', 'water_n', 'grass', 'soil', 'leaf_oak', 'leaf_aspen', 'leaf_pine', 'bark', 'sky']);
 /* ---------- 데이터 ---------- */
@@ -114,6 +114,8 @@ scene.add(sun, sun.target);
 const V = (x, y, z) => new THREE.Vector3(x, z, -y);
 function resize() { const w = ui.gl.clientWidth, h = ui.gl.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 
+const FAR = []; let farT = 0;      // 멀리 있는 도로 표시와 소품은 그리지 않는다. 땅은 늘 그린다
+function cullFar() { if (T - farT < .4 && farT) return; farT = T || .001; for (const [m, r] of FAR) { const c = m.isInstancedMesh ? m.boundingSphere : m.geometry.boundingSphere; m.visible = Math.hypot(c.center.x - car.x, c.center.z + car.y) - c.radius < r; } }
 class Geo {            // 정점 배열을 모아 한 번에 버퍼로 만든다
   constructor() { this.p = []; this.c = []; this.u = []; this.n = []; this.i = []; this.k = []; }
   v(x, y, z, r, g, b, u = 0, v = 0, nx = 0, ny = 0, nz = 1) { this.p.push(x, z, -y); this.c.push(r, g, b); this.u.push(u, v); this.n.push(nx, nz, -ny); return this.p.length / 3 - 1; }
@@ -121,7 +123,7 @@ class Geo {            // 정점 배열을 모아 한 번에 버퍼로 만든다
   mesh(mat, o = {}) {
     if (!this.i.length) return; const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); if (this.k.length) g.setAttribute('k', new THREE.Float32BufferAttribute(this.k, this.k.length / (this.p.length / 3))); g.setIndex(this.i);
-    const m = new THREE.Mesh(g, mat); m.castShadow = !!o.cast; m.receiveShadow = o.recv !== false; m.matrixAutoUpdate = false; scene.add(m); return m;
+    const m = new THREE.Mesh(g, mat); m.castShadow = !!o.cast; m.receiveShadow = o.recv !== false; m.matrixAutoUpdate = false; scene.add(m); g.computeBoundingSphere(); if (!ready && !this.k.length && g.boundingSphere.radius < 420) FAR.push([m, o.cast ? (MOBILE ? 950 : 1500) : (MOBILE ? 700 : 1000)]); return m;
   }
 }
 const CH = 350, chunk = (m, x, y) => { const k = Math.floor(x / CH) + ',' + Math.floor(y / CH); let g = m.get(k); if (!g) m.set(k, g = new Geo()); return g; };
@@ -444,16 +446,31 @@ let carMesh, aiMesh, ai = [];
 function placeOn(e, s, dir) { const p = at(e, s, dir, e.one ? 0 : laneMid(e)); Object.assign(car, { x: p.x, y: p.y, z: p.z, a: p.a, v: 0, st: 0, vz: 0, e }); safe = [e, s, dir]; }
 let safe = null, bump = 0, fresh = false, trap = 0;
 function ground(x, y, z) { const e = roadAt(x, y, z); car.on = !!e; if (e) { car.e = e; return hit.z + .06; } const d = deckAt(x, y, z); if (d !== null) { car.on = true; return d; } return terr(x, y); }
+// 방향을 누르지 않으면 차로를 따라간다. 안내선이 있으면 안내선으로, 없으면 가장 곧은 길로 이어 간다. 급한 모퉁이 앞에서는 속도를 줄인다
+let lane = null;
+const along = (e, x, y) => { let b = 1e18, r = 0; const p = e.p; for (let i = 0; i < e.n - 1; i++) { const k = i * 3, dx = p[k + 3] - p[k], dy = p[k + 4] - p[k + 1], t = clamp(((x - p[k]) * dx + (y - p[k + 1]) * dy) / (dx * dx + dy * dy + 1e-9), 0, 1), q = (x - p[k] - t * dx) ** 2 + (y - p[k + 1] - t * dy) ** 2; if (q < b) { b = q; r = lerp(e.s[i], e.s[i + 1], t); } } along.d = Math.sqrt(b); return r; };
+function nextLane({ e, d }) {
+  if (route) for (let i = 0; i < route.length - 1; i++) if (route[i][0] === e && (route[i][2] >= route[i][1] ? 1 : -1) === d) { const [q, a, b] = route[i + 1]; if (q !== e) return { e: q, d: b > a || !a ? 1 : -1, on: true }; }
+  const h = at(e, d > 0 ? e.L : 0, d).a; let best = 1.9, r = null;
+  for (const { e: q, d: k } of nodes.get(d > 0 ? e.b : e.a)) { if (q === e || k < 0 && q.one) continue; const c = Math.abs(wrap(at(q, k > 0 ? Math.min(6, q.L) : Math.max(0, q.L - 6), k).a - h)) + (q.name === e.name ? 0 : .15) + Math.max(0, q.c - e.c) * .12; if (c < best) { best = c; r = { e: q, d: k }; } }
+  return r;
+}
+const laneAt = (l, m, lat) => { let { e, d } = l, s = l.s + d * m, n = l; for (let i = 0; i < 12; i++) { const over = d > 0 ? s - e.L : -s; if (over <= 0) break; const q = nextLane(n); if (!q) { s = clamp(s, 0, e.L); break; } n = q; e = q.e; d = q.d; s = d > 0 ? over : e.L - over; } const hi = Math.max(.3, e.w / 2 - 1.5), on = route && route.some(r => r[0] === e); return at(e, s, d, on ? (e.one ? 0 : laneMid(e)) : clamp(lat, e.one ? -hi : Math.min(hi, 1.4), hi)); };
+function follow(c, dt) {
+  for (let i = 0; lane && i < 6; i++) { lane.s = along(lane.e, c.x, c.y); if (lane.d > 0 ? lane.s < lane.e.L - .2 : lane.s > .2) break; const q = nextLane(lane); if (!q) { lane = null; break; } lane = q; lane.s = q.d > 0 ? 0 : q.e.L; }
+  if (lane) { along(lane.e, c.x, c.y); if (along.d > lane.e.w / 2 + 4) lane = null; }
+  if (!lane) { if (!roadAt(c.x, c.y, c.z, 1)) return null; const t = Math.cos(at(hit.e, hit.s).a - c.a); if (Math.abs(t) < .6 || t < 0 && hit.e.one) return null; lane = { e: hit.e, d: t > 0 ? 1 : -1, s: hit.s }; }
+  const o = at(lane.e, lane.s, lane.d), lat = (c.x - o.x) * Math.sin(o.a) - (c.y - o.y) * Math.cos(o.a), la = 4.5 + c.v * .5;
+  const far = laneAt(lane, 6 + c.v * 1.5, lat).a, end = laneAt(lane, 12 + c.v * 1.5, lat).a, bend = Math.max(Math.abs(wrap(far - c.a)), Math.abs(wrap(end - c.a))), cap = bend > 1.1 ? 6.5 : bend > .6 ? 10 : 99; if (c.v > cap) c.v -= Math.min(c.v - cap, 13 * dt);
+  const q = laneAt(lane, la, lat), g = wrap(Math.atan2(q.y - c.y, q.x - c.x) - c.a), D = Math.max(3, Math.hypot(q.x - c.x, q.y - c.y)); if (Math.abs(g) > 1.7) { lane = null; return null; }
+  return clamp(Math.atan(2.7 * 2 * Math.sin(g) / D), -.55, .55);
+}
 function tickCar(dt) {
   const k = keys, c = car, off = !c.on, max = off ? 11 : 45;
   if (k.up) c.v += (c.v < -.5 ? 11 : 6.4 * (1 - Math.max(0, c.v) / max)) * dt; else if (!k.down) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), (1.1 + c.v * c.v * .0016) * dt);
   if (k.down) c.v = c.v > .3 ? c.v - 11 * dt : Math.max(-7, c.v - 4 * dt); if (k.brake) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 15 * dt); if (off && c.v > max) c.v -= 9 * dt;
-  const want = (k.left - k.right) * lerp(.58, .085, clamp(Math.abs(c.v) / 30, 0, 1)); c.st += clamp(want - c.st, -2.2 * dt, 2.2 * dt);
+  const help = !k.left && !k.right && c.v > 1 ? follow(c, dt) : (lane = null), want = help !== null ? help : (k.left - k.right) * lerp(.58, .085, clamp(Math.abs(c.v) / 30, 0, 1)); c.st += clamp(want - c.st, -2.2 * dt, 2.2 * dt);
   c.a = wrap(c.a + c.v * Math.tan(c.st) / 2.7 * dt);
-  if (!k.left && !k.right && c.on && c.v > 1) {      // 방향을 누르지 않으면 차로를 따라가게 돕는다
-    const la = 5 + c.v * .4; if (roadAt(c.x + Math.cos(c.a) * la, c.y + Math.sin(c.a) * la, c.z, 3)) { const e = hit.e, q = at(e, hit.s, 1), d = Math.cos(q.a - c.a) < 0 ? -1 : 1, h = d > 0 ? q.a : q.a + Math.PI, dh = wrap(h - c.a);
-      if (Math.abs(dh) < .7) { const off = (c.x + Math.cos(c.a) * la - q.x) * Math.sin(h) - (c.y + Math.sin(c.a) * la - q.y) * Math.cos(h), hi = Math.max(.6, e.w / 2 - 1.5), lo = e.one ? -hi : Math.min(hi, 1.4), ex = off > hi ? off - hi : off < lo ? off - lo : 0; c.a = wrap(c.a + (dh + clamp(ex * .09, -.35, .35)) * Math.min(1, dt * (.6 + c.v * .09))); } }
-  }
   let nx = c.x + Math.cos(c.a) * c.v * dt, ny = c.y + Math.sin(c.a) * c.v * dt; const was = c.on;
   for (const f of [1.25, -1.25]) {       // 건물 충돌
     const px = nx + Math.cos(c.a) * f, py = ny + Math.sin(c.a) * f;
@@ -612,12 +629,25 @@ function camera(dt) {
 const T0 = () => T % 1e4;
 let ready = false, acc = 0, fr = 0, prevT = 0, slowT = 0, slowN = 0; const STEP = 1 / 60;
 function step(dt) { acc += Math.min(dt, .1); while (acc >= STEP) { acc -= STEP; T += STEP; tickSignals(STEP); if (run) tickCar(STEP); tickAI(STEP); if (run) tickGoal(STEP); } }
-function draw(dt) { drawCars(); camera(dt); nearTrees(); waterTex.offset.set(T0() * .012, T0() * .007); if (fr % 12 === 0) tickLabels(); if (run) { if (fr % 3 === 0) { hud(); drawMini(); } if (gain) { osc.frequency.value = 42 + Math.abs(car.v) % 14 * 7; gain.gain.value = snd ? .035 + keys.up * .03 : 0; } } else if (gain) gain.gain.value = 0; renderer.render(scene, cam); fr++; }
+function draw(dt) { drawCars(); camera(dt); nearTrees(); cullFar(); waterTex.offset.set(T0() * .012, T0() * .007); if (fr % 12 === 0) tickLabels(); if (run) { if (fr % 3 === 0) { hud(); drawMini(); } if (gain) { osc.frequency.value = 42 + Math.abs(car.v) % 14 * 7; gain.gain.value = snd ? .035 + keys.up * .03 : 0; } } else if (gain) gain.gain.value = 0; renderer.render(scene, cam); fr++; }
 function loop(t) {
   requestAnimationFrame(loop); const dt = Math.min((t - prevT) / 1000, .25); prevT = t; if (!ui.map.hidden) return; if (!run && MOBILE) return; step(dt); draw(dt);      // 휴대폰 메뉴 배경은 정지 화면
   if (dt < .2) { slowT += dt; if (++slowN === 90) { const a = slowT / 90; if (a > .024 && ratio > .7) { ratio = Math.max(.7, ratio * .82); renderer.setPixelRatio(ratio); resize(); if (ratio < 1 && sun.shadow.mapSize.x > 1024 && MOBILE) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } } slowT = slowN = 0; } }   // 느리면 해상도를 낮춘다
 }
 const FACTS = [['도로', '모양, 이름, 일방통행은 OpenStreetMap 데이터입니다. 팔공로와 이시아폴리스 큰길의 폭은 항공사진을 보고 눈대중으로 잡았고(추정), 나머지 도로의 차로 수와 폭, 일부 제한속도는 등급으로 추정했습니다.'], ['건물', ''], ['신호등', ''], ['지형', '산과 언덕은 공개 고도 데이터입니다. 도로 주변은 매끈하게 다듬었고, 고가와 지하차도 깊이는 추정입니다. 팔공로 지하차도의 덮개와 가운데 녹지는 항공사진을 보고 만들었고, 북쪽 입구 위치는 추정입니다.'], ['버스정류장', '위치는 지도 데이터이고, 모양은 대구 정류장이 나온 신문 기사 사진을 보고 직접 만들었습니다. 정류장마다 다른 모양은 반영하지 못했고, 유리 승강장은 큰길에만 두었습니다(추정). 노선 번호는 넣지 않았습니다.'], ['여행지·상호', 'Overture Maps 장소 데이터입니다. 폐업이나 이전이 반영되지 않았을 수 있습니다.'], ['내 차', '테슬라 모델 Y(2025, 주니퍼)의 공식 길이, 너비, 높이, 축거에 맞춰 직접 그렸습니다. 세부 곡선과 램프 모양은 추정이고, 테슬라가 만든 자료가 아닙니다.'], ['나무·전봇대·다른 차', '실사에 가깝게 보이도록 임의로 배치했습니다. 하늘과 재질 사진도 봉무동에서 찍은 것이 아닙니다.']];
+// 지도에 기록된 담장과 울타리. 높이와 모양은 추정
+function fences(addWall) {
+  if (!W.walls?.length) return; const A = new Map(), B = new Map(), P = new Map(), c = [.74, .73, .69], cap = [.6, .59, .56], w1 = [1, 1, 1], gr = [.42, .45, .44];
+  for (const [solid, , p] of W.walls) { let u = 0; const h = solid ? 2.7 : 2.4; for (let i = 0; i + 3 < p.length; i += 3) {
+    const [x, y, z, X, Y, Z] = p.slice(i, i + 6), l = Math.hypot(X - x, Y - y); if (l < .1) continue; const nx = (Y - y) / l, ny = (x - X) / l, t = solid ? .14 : 0, g = chunk(solid ? A : B, x, y), f = P => solid ? P / 3 : P / 2.4;
+    for (const s of solid ? [1, -1] : [1]) { const q = [[x, y, z - .6, u], [X, Y, Z - .6, u + l], [X, Y, Z + h, u + l], [x, y, z + h, u]].map(([a, b, d, v], k) => g.v(a + nx * t * s, b + ny * t * s, d, ...(solid ? c : w1), f(v), k < 2 ? 0 : f(h + .6), nx * s, ny * s, 0)); g.q(...q); }
+    if (solid) g.q(g.v(x - nx * .2, y - ny * .2, z + h, ...cap), g.v(X - nx * .2, Y - ny * .2, Z + h, ...cap), g.v(X + nx * .2, Y + ny * .2, Z + h, ...cap), g.v(x + nx * .2, y + ny * .2, z + h, ...cap));
+    else { const k = chunk(P, x, y), n = Math.max(1, Math.round(l / 3)); for (let j = 0; j < n; j++) { const a = lerp(x, X, j / n), b = lerp(y, Y, j / n), d = lerp(z, Z, j / n); for (const [ex, ey] of [[.05, 0], [0, .05]]) k.q(k.v(a - ex, b - ey, d - .4, ...gr, 0, 0, ey * 20, ex * 20, 0), k.v(a + ex, b + ey, d - .4, ...gr, 0, 0, ey * 20, ex * 20, 0), k.v(a + ex, b + ey, d + h + .1, ...gr, 0, 0, ey * 20, ex * 20, 0), k.v(a - ex, b - ey, d + h + .1, ...gr, 0, 0, ey * 20, ex * 20, 0)); } }
+    addWall([x, y, X, Y, Math.min(z, Z) - 1, Math.max(z, Z) + h]); u += l; } }
+  const net = tex(128, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = '#8f9a96'; g.lineWidth = 2.2; g.beginPath(); for (let i = -128; i <= 256; i += 16) { g.moveTo(i, 0); g.lineTo(i + 128, 128); g.moveTo(i, 0); g.lineTo(i - 128, 128); } g.stroke(); });
+  const D = THREE.DoubleSide, M = [std({ map: TT('concrete'), side: D }), std({ map: net, transparent: true, depthWrite: false, side: D, roughness: .6 }), std({ side: D, roughness: .6, metalness: .3 })];
+  [A, B, P].forEach((m, i) => { for (const g of m.values()) g.mesh(M[i], { cast: !i }); });
+}
 function start(hot) {
   buildTerrain(); buildRoads(); buildBuildings(); if (BM) landmarks({ Geo, tex, std, col, rand }); buildTrees(); buildPoles(); buildSignals(); buildLabels(); buildMap();
   carMesh = playerCar(); scene.add(carMesh);
@@ -627,14 +657,16 @@ function start(hot) {
   if (hot?.car) Object.assign(car, hot.car, { e: null, v: 0 }); try { for (const i of hot?.st || JSON.parse(localStorage.getItem(KEY) || '[]')) if (W.dest[i]) stamps.add(i); } catch { }
   const addWall = w => { const seen = new Set(), k = Math.ceil(Math.hypot(w[2] - w[0], w[3] - w[1]) / 8) + 1; for (let j = 0; j <= k; j++) for (const [ox, oy] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) { const kk = key(lerp(w[0], w[2], j / k) + ox, lerp(w[1], w[3], j / k) + oy); if (!seen.has(kk)) { seen.add(kk); push(wallHash, kk, w); } } };
   if (BM) underpass({ Geo, std, col, tex, TT, addWall });
-  if (BM) street({ Geo, tex, std, col, rand, R, at, terr, aiGeo: aiMesh.slice(0, 6).map(m => m.geometry), aiMat: am, paint: PAINT, scene, MOBILE, addWall });
+  fences(addWall); if (BM) street({ Geo, tex, std, col, rand, R, at, terr, aiGeo: aiMesh.slice(0, 6).map(m => m.geometry), aiMat: am, paint: PAINT, scene, MOBILE, addWall });
   for (let i = 0; i < NAI; i++) { ai.push({ on: false, bus: isBus(i) }); spawn(ai[i], 40); aiMesh[6].setColorAt(i, BUSBLUE); for (const k of [0, 3]) aiMesh[k].setColorAt(i, PAINT[Math.floor(rand(i + 5) * PAINT.length)]); }
-  if (hot?.goal != null) setGoal(destGoal(hot.goal));
+  if (hot?.goal != null) setGoal(destGoal(hot.goal)); else if (window.REGION === 'bokhyeon') setGoal(destGoal(0));
   const ok = W.signals.filter(q => q.ok).length, fl = BLD.filter(b => b[0] === 0).length, rg = BLD.filter(b => b[0] === 1).length;
+  if (window.REGION === 'bokhyeon') FACTS.push(['복현동 가는 길', '봉무동을 벗어난 남쪽 구간은 지도 데이터로 자동으로 만들었습니다. 건물 외벽은 실제 모습이 아니고, 도로 폭과 대부분의 건물 높이, 신호등은 추정입니다. 공항 담장은 위치만 지도에 기록된 것이고 높이와 모양은 추정입니다.']);
   if (!BM) { FACTS[0][1] = '모양, 이름, 일방통행은 OpenStreetMap 데이터입니다. 차로 수와 폭은 도로 등급과 양방향 간격으로 추정했습니다.'; FACTS[1][1] = `${BLD.length.toLocaleString()}동의 위치와 바닥 모양은 지도 데이터입니다. 높이나 층수가 기록된 건물은 ${fl.toLocaleString()}동이고 나머지 높이는 추정입니다. 외벽은 종류별로 만든 재질이며 실제 모습이 아닙니다.`; } else
   FACTS[1][1] = `${BLD.length.toLocaleString()}동의 위치와 바닥 모양은 지도 데이터입니다. 층수가 기록된 건물은 ${fl}동, 단지의 공개 층수 범위로 맞춘 아파트는 ${rg}동이고, 나머지 높이는 추정입니다. 주요 건물 ${BLD.filter(b => b[7]).length}동은 대구시 3D지도를 눈으로 보고 색, 창문 배치, 지붕을 비슷하게 다시 그렸고, 그중 ${BLD.filter(b => b[7] && !b[7][0]).length}동은 지붕이나 벽 색만 맞췄습니다. 대구텍스타일콤플렉스와 DGB혁신센터는 신문 기사 사진도 보고 모양을 따로 만들었습니다. 롯데아울렛의 탑과 광장, 주차장과 갓길 주차 자리는 항공사진을 보고 배치했고 세워 둔 차는 임의입니다. 실제와 똑같지는 않으며 높이와 색은 눈으로 잡은 추정입니다. 나머지 건물의 외벽과 1층 출입구는 종류별로 만든 재질이고, 업종을 모르는 곳에는 간판 글자를 넣지 않았습니다. 벽에 붙은 상호는 Overture Maps에 기록된 곳만 표시합니다.`;
   FACTS[2][1] = `교차로·횡단보도 ${ok}곳은 OpenStreetMap에 신호가 기록된 곳입니다. ${W.signals.length - ok}곳은 도로 등급으로 추정했고, 기둥 위치와 신호 주기는 모두 추정입니다.`;
   for (const [a, b] of FACTS) { const r = ui.facts.insertRow(); r.insertCell().textContent = a; r.insertCell().textContent = b; }
+  for (const m of scene.children) if (m.isInstancedMesh && m.frustumCulled && m.geometry.index?.count > 900) { if (!m.boundingSphere) m.computeBoundingSphere(); if (m.boundingSphere.radius < 420) FAR.push([m, MOBILE ? 180 : 320]); }      // 주차된 차처럼 면이 많은 것
   drawDest(); bind(); resize(); tickSignals(0); const open = () => { ready = true; ui.load.hidden = true; ui.go.disabled = false; if (run) toast('출발!'); };
   window.claude?.hot?.snapshot(() => ({ car: { x: car.x, y: car.y, z: car.z, a: car.a }, st: [...stamps], goal: goal?.i }));
   window.game = { laneMid, car, keys, ai, step, draw, play, setGoal, destGoal, renderer, R, sigA, nearestRoad, placeOn, at, score, get W() { return W; }, get route() { return route; }, cam: m => { camMode = m; camSnap = true; }, get goal() { return goal; } };
