@@ -55,6 +55,15 @@ window.RoadLayer = function (C, viewer) {
     errorEvent: new C.Event(), credit: undefined, proxy: undefined, tileDiscardPolicy: undefined, defaultAlpha: undefined,
     getTileCredits: function () { return []; }, pickFeatures: function () { return undefined; }, requestImage: function (x, y, level) { return Promise.resolve(tile(x, y, level)); }
   }; }
+  // 지금 달리는 도로: 가까운 칸만 뒤져 차 방향과 가장 잘 맞는 도로의 방향, 중심에서 벗어난 거리(오른쪽이 +), 폭을 준다
+  this.near = function (lon, lat, a) {
+    var x = mx(lon), y = my(lat), best = 1e9, r = null;
+    for (var o of cells.get(Math.floor(x / K) + ',' + Math.floor(y / K)) || []) if (o.p && o.c <= 7) for (var i = 0; i < o.p.length - 2; i += 2) {
+      var ax = o.p[i], ay = o.p[i + 1], dx = o.p[i + 2] - ax, dy = o.p[i + 3] - ay, L = Math.hypot(dx, dy); if (L < .01) continue;
+      var t = Math.max(0, Math.min(L, ((x - ax) * dx + (y - ay) * dy) / L)), d = Math.hypot(ax + dx / L * t - x, ay + dy / L * t - y); if (d > o.w / 2 + 3 * o.m) continue;
+      var h = Math.atan2(dx, dy), c = Math.cos(h - a), sg = c < 0 ? -1 : 1, v = d - o.w / 2 + (1 - Math.abs(c)) * 40; if (v < best) { best = v; r = { h: sg > 0 ? h : h + Math.PI, off: ((x - ax) * dy - (y - ay) * dx) / L * sg / o.m, w: o.w / o.m, one: o.one, c: Math.abs(c) }; }
+    } return r;
+  };
   // 가장 가까운 큰길의 오른쪽 차로 위치와 방향
   this.snap = function (lon, lat, a) {
     var x = mx(lon), y = my(lat), best = 1e9, r = null; for (var o of this.roads) if (o.c <= 4) for (var i = 0; i < o.p.length - 2; i += 2) {
