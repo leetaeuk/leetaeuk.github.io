@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (i) { return document.getElementById(i); };
-  var PLACES = [['봉무동', 128.63926, 35.92189, 0], ['강남역', 127.02790, 37.49720, 340], ['해운대', 129.15880, 35.16290, 90]];   // 이름, 경도, 위도, 방향(북쪽 0도)
+  var PLACES = [['강남역', 127.02790, 37.49720, 340], ['해운대', 129.15880, 35.16290, 90], ['봉무동', 128.63926, 35.92189, 0]];   // 이름, 경도, 위도, 방향(북쪽 0도)
   var msg = function (t) { $('msg').textContent = t; $('panel').hidden = false; };
 
   $('form').onsubmit = function (e) {
@@ -18,14 +18,28 @@
   var slow = setTimeout(function () { msg('30초가 지나도 지도가 열리지 않습니다. 인증키에 등록한 주소가 ' + location.origin + ' 인지 확인해 주세요.'); }, 30000);
 
   var viewer, scene, car, C, keys = { up: 0, down: 0, left: 0, right: 0 };
-  var s = { lon: 0, lat: 0, h: 0, a: 0, v: 0, st: 0, cam: 0, ready: false }, block = 0, frame = 0, last = 0, pos, quat, carto, hpr;
+  var s = { lon: 0, lat: 0, h: 0, a: 0, v: 0, st: 0, cam: 0, ready: false }, map, block = 0, frame = 0, last = 0, pos, quat, carto, hpr;
 
   function groundAt(lon, lat) { carto.longitude = lon; carto.latitude = lat; return scene.globe.getHeight(carto); }
   function place(p) {
-    s.lon = C.Math.toRadians(p[1]); s.lat = C.Math.toRadians(p[2]); s.a = s.cam = C.Math.toRadians(p[3]); s.v = s.st = 0; s.ready = false; s.h = groundAt(s.lon, s.lat) || 40;
+    s.lon = C.Math.toRadians(p[1]); s.lat = C.Math.toRadians(p[2]); s.a = s.cam = C.Math.toRadians(p[3]); s.v = s.st = 0; s.ready = false; sinceMove = 0; s.h = groundAt(s.lon, s.lat) || 40;
+  }
+  // 건물 레이어를 켜고, 달리는 동안에도 건물을 계속 불러오게 한다. 화면에 잡힌 건물 묶음 수를 세어 보여 준다
+  var layer, sets = [], seen = 0, shown = 0, failed = 0, sinceMove = 0;
+  function findSets(c) { for (var i = 0; c && i < c.length; i++) { var q = c.get(i); if (C.Cesium3DTileset && q instanceof C.Cesium3DTileset) addSet(q); else if (q && q.get && q.length !== undefined) findSets(q); } }
+  function addSet(t) {
+    if (sets.indexOf(t) >= 0) return; sets.push(t);
+    t.show = true; t.cullRequestsWhileMoving = false; t.foveatedTimeDelay = 0; t.dynamicScreenSpaceError = false; t.maximumScreenSpaceError = 12;
+    t.tileVisible.addEventListener(function () { seen++; }); t.tileFailed.addEventListener(function () { failed++; });
+  }
+  function buildings() {
+    try { layer = map.getLayerElement('facility_build'); if (layer && layer.show) layer.show(); if (layer && layer._tileset) addSet(layer._tileset); } catch (e) { layer = null; }
+    findSets(scene.primitives);
+    var wait = sets.some(function (t) { return !t.tilesLoaded; }), code = ' (레이어 ' + (layer ? 1 : 0) + ', 묶음 ' + sets.length + ', 표시 ' + shown + ', 실패 ' + failed + ')';
+    $('info').textContent = (shown ? '건물 표시 중' : !sets.length ? '건물 레이어를 찾지 못함' : wait || ++sinceMove < 5 ? '건물 불러오는 중' : failed ? '건물을 받지 못함' : '이 근처에는 건물 자료가 없음') + code;
   }
   function tick() {
-    var now = performance.now(), dt = Math.min((now - last) / 1000, .05); last = now; frame++;
+    var now = performance.now(), dt = Math.min((now - last) / 1000, .05); last = now; frame++; shown = seen; seen = 0;
     s.v += (keys.up ? 6 * (1 - s.v / 33) : -1.2 * Math.sign(s.v)) * dt; if (keys.down) s.v = s.v > .3 ? s.v - 11 * dt : Math.max(-5, s.v - 4 * dt);
     if (!keys.up && !keys.down && Math.abs(s.v) < .05) s.v = 0;
     var want = (keys.right - keys.left) * (.5 - .4 * Math.min(1, Math.abs(s.v) / 28)); s.st += Math.max(-2 * dt, Math.min(2 * dt, want - s.st));
@@ -53,7 +67,8 @@
     if (!C || !viewer) return msg('브이월드 3D 화면을 찾지 못했습니다.');
     scene = viewer.scene; scene.screenSpaceCameraController.enableInputs = false;
     pos = new C.Cartesian3(); quat = new C.Quaternion(); carto = new C.Cartographic(); hpr = new C.HeadingPitchRoll();
-    place(PLACES[0]);
+    place(PLACES[0]); buildings(); setInterval(buildings, 1000);
+    viewer.useBrowserRecommendedResolution = false; viewer.resolutionScale = Math.min(1, 2 / (window.devicePixelRatio || 1)); scene.globe.maximumScreenSpaceError = 1.3;   // 아이폰에서 흐리게 보이지 않게
     car = viewer.entities.add({ position: new C.CallbackProperty(function (t, r) { return C.Cartesian3.clone(pos, r); }, false), orientation: new C.CallbackProperty(function (t, r) { return C.Quaternion.clone(quat, r); }, false), model: { uri: 'car.glb' } });
     PLACES.forEach(function (p) { var b = document.createElement('button'); b.textContent = p[0]; b.onclick = function () { place(p); }; $('places').appendChild(b); });
     last = performance.now(); scene.preUpdate.addEventListener(tick);
@@ -67,7 +82,7 @@
 
   try {
     vw.ws3dInitCallBack = start;
-    var p = PLACES[0], map = new vw.Map();
+    var p = PLACES[0]; map = new vw.Map();
     map.setOption({ mapId: 'vmap', initPosition: new vw.CameraPosition(new vw.CoordZ(p[1], p[2], 400), new vw.Direction(0, -90, 0)), logo: true, navigation: false });
     map.start();
   } catch (e) { clearTimeout(slow); msg('지도를 시작하지 못했습니다. (' + e.message + ')'); }
