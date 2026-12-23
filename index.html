@@ -3,7 +3,7 @@
 <title>실사 지도 드라이브 시험</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="style.css?2">
+<link rel="stylesheet" href="style.css?4">
 <script>
 // 인증키는 이 기기의 브라우저에만 저장하고 파일에는 적지 않는다.
 // 브이월드 API는 페이지를 읽는 동안에만 불러올 수 있어서(document.write 사용) 여기에서 바로 넣는다.
@@ -16,6 +16,7 @@ if (/^[0-9A-Za-z-]{20,60}$/.test(KEY)) document.write('<script src="https://map.
   <div id="speed"><b id="kmh">0</b> km/h</div>
   <div id="places"></div>
   <div id="info" role="status"></div>
+  <div id="credit">도로 © OpenStreetMap 기여자</div>
   <div id="pad"><div><button data-k="left" aria-label="왼쪽">◀</button><button data-k="right" aria-label="오른쪽">▶</button></div><div><button data-k="down">브레이크</button><button data-k="up">가속</button></div></div>
 </div>
 <section id="panel">
@@ -23,6 +24,8 @@ if (/^[0-9A-Za-z-]{20,60}$/.test(KEY)) document.write('<script src="https://map.
   <p id="msg">브이월드 인증키를 붙여 넣으세요. 이 기기에만 저장됩니다.</p>
   <form id="form"><input id="key" autocomplete="off" spellcheck="false" aria-label="브이월드 인증키"><button>저장하고 시작</button></form>
   <button id="reset" hidden>인증키 다시 넣기</button>
+  <p id="src">지도·건물: 국토교통부 브이월드 · 도로: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap 기여자</a>, Overture Maps (ODbL). 차로 수와 폭은 추정입니다.</p>
 </section>
-<script src="drive.js?2"></script>
+<script src="roads.js?4"></script>
+<script src="drive.js?4"></script>
 </body></html>
