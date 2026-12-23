@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>전국 드라이브</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<canvas id="gl"></canvas>
+
+<div id="hud" hidden>
+  <div id="sign"><div id="road">도로 이름 없음</div><div id="goal"></div></div>
+  <div id="light" hidden><i></i><span></span></div>
+  <canvas id="mini" width="440" height="440" aria-label="미니맵"></canvas>
+  <div id="dash"><b id="kmh">0</b><span>km/h</span><div id="limit" title="제한속도">50</div></div>
+  <div id="btns">
+    <button id="b-map">지도 <kbd>M</kbd></button><button id="b-cam">시점 <kbd>C</kbd></button><button id="b-reset">도로로 <kbd>R</kbd></button><button id="b-snd">소리 켜기</button><button id="b-menu">메뉴 <kbd>Esc</kbd></button>
+  </div>
+  <div id="touch"><div><button data-k="left" aria-label="왼쪽">◀</button><button data-k="right" aria-label="오른쪽">▶</button></div><div><button data-k="down">브레이크</button><button data-k="up">가속</button></div></div>
+</div>
+<div id="toast" role="status"></div>
+
+<section id="menu">
+  <div class="panel">
+    <h1>전국 드라이브</h1>
+    <p id="lead">달릴 곳을 고르세요.</p>
+    <div id="pick"><button data-r="bongmu">대구 봉무동</button><button data-r="gangnam">서울 강남역</button><button data-r="haeundae">부산 해운대</button></div>
+    <div id="load" hidden><div><i></i></div><span>지도를 불러오는 중</span></div>
+    <button id="go" disabled hidden>운전 시작</button>
+    <h2 id="dh" hidden>여행지 <small id="cnt"></small></h2>
+    <ul id="dest"></ul>
+    <p class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 또는 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 운전, <kbd>Space</kbd> 급제동</p>
+    <details><summary>무엇이 실제이고 무엇이 추정인가요?</summary>
+      <table><tbody id="facts"></tbody></table>
+      <p>추정 신호등은 기둥에 “추정” 표지가 붙고 지도에서 빈 원으로 보입니다.</p>
+      <label><input type="checkbox" id="est" checked> 추정 신호등도 표시</label>
+    </details>
+  </div>
+</section>
+
+<section id="map" hidden><canvas id="big"></canvas><div class="bar"><b>지도</b><span>도로를 누르면 그곳까지 길을 안내합니다.</span><button id="mapx">닫기</button></div></section>
+
+<footer>도로·건물 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap 기여자</a> (ODbL), <a href="https://docs.overturemaps.org/attribution/">Overture Maps</a> · 건물 일부 <a href="https://doi.org/10.5281/zenodo.8174931">East Asian buildings</a> (CC BY 4.0) · 지형 <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a> · 하늘 <a href="https://github.com/pmndrs/assets">pmndrs/assets</a> (CC0) · 잎·풀 <a href="https://github.com/dgreenheck/ez-tree">EZ-Tree</a> (MIT)</footer>
+
+<script>
+// 어떤 오류든 화면에 이유를 보여 준다 (버튼만 남고 반응이 없는 상태를 막는다)
+function fail(why) { const l = document.getElementById('load'), g = document.getElementById('go'); l.hidden = false; g.disabled = true; document.getElementById('menu').hidden = false; document.getElementById('hud').hidden = true; l.querySelector('span').textContent = '게임을 시작하지 못했습니다. 새로고침해 주세요. (' + why + ')'; }
+addEventListener('error', e => { if (window.game) return; if (e.message) fail(e.message); else if (e.target.tagName === 'SCRIPT') fail(e.target.src.split('/').pop() + ' 불러오기 실패'); }, true);
+</script>
+<script src="lib/jquery.min.js"></script>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+<script>
+// 지역을 고르면 그 지역의 자료와 게임만 불러온다. 다른 지역은 새로 열어서 메모리를 비운다
+(function ($) {
+  var NAME = { bongmu: '대구 봉무동', gangnam: '서울 강남역', haeundae: '부산 해운대' }, r = null; try { r = sessionStorage.getItem('region'); sessionStorage.removeItem('region'); } catch (e) { }
+  function boot(k) { window.REGION = k; $('#load,#go,#dh').prop('hidden', false); $('#lead').text(NAME[k] + '의 실제 도로를 달려 여행지 스탬프를 모으세요.'); $('#pick button').removeClass('on').filter('[data-r=' + k + ']').addClass('on'); import('./game.js').catch(function (e) { fail(e.message); }); }
+  $('#pick').on('click', 'button', function () { var k = this.dataset.r; if (k === window.REGION) return; if (!window.REGION) return boot(k); try { sessionStorage.setItem('region', k); } catch (e) { } location.reload(); });
+  if (NAME[r]) boot(r);
+})(jQuery);
+</script>
+</body></html>
