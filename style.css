@@ -1,0 +1,13 @@
+html,body{margin:0;height:100%;overflow:hidden;font:16px/1.5 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#fff;background:#10181c}
+#vmap{position:fixed!important;inset:0;width:100%!important;height:100%!important}
+[hidden]{display:none!important}
+#panel{position:fixed;z-index:20;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100% - 32px));box-sizing:border-box;padding:24px;background:#10181ce8;border-radius:12px}
+#panel h1{font-size:24px;line-height:1.25;margin:0 0 8px}
+#panel input{width:100%;box-sizing:border-box;font:16px monospace;padding:12px;border:0;border-radius:8px;margin-bottom:10px}
+#hud button,#panel button{font:inherit;font-weight:600;min-height:48px;padding:0 16px;border:0;border-radius:8px;background:#fff;color:#10181c;touch-action:none;user-select:none;-webkit-user-select:none}
+#hud{position:fixed;inset:0;z-index:10;pointer-events:none}#hud button{pointer-events:auto}
+#speed{position:absolute;right:12px;bottom:92px;padding:6px 14px;border-radius:8px;background:#10181cd0}#speed b{font-size:32px}
+#places{position:absolute;top:12px;left:12px;right:12px;display:flex;gap:8px;flex-wrap:wrap}
+#places button{min-height:44px}
+#pad{position:absolute;left:12px;right:12px;bottom:34px;display:flex;justify-content:space-between}#pad div{display:flex;gap:8px}#pad button{background:#ffffffd9}
+#vmap .cesium-viewer,#vmap .cesium-widget,#vmap .cesium-widget canvas{width:100%!important;height:100%!important}
