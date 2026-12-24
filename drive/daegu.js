@@ -123,7 +123,8 @@ function roadAt(x, y, z, pad = .4) {
     const p = e.p, k = i * 3, dx = p[k + 3] - p[k], dy = p[k + 4] - p[k + 1], t = clamp(((x - p[k]) * dx + (y - p[k + 1]) * dy) / (dx * dx + dy * dy + 1e-9), 0, 1);
     const d = Math.hypot(x - p[k] - t * dx, y - p[k + 1] - t * dy), o = d - e.w / 2; if (o > pad) continue;
     const h = lerp(p[k + 2], p[k + 5], t); if (Math.abs(h - z) > 2.6) continue;
-    const score = o + e.c * .05; if (score < best) { best = score; hit.e = e; hit.i = i; hit.t = t; hit.d = d; hit.z = h; hit.s = lerp(e.s[i], e.s[i + 1], t); }
+    const score = o + e.c * .05 + Math.max(0, Math.abs(h - z) - .4) * 40;      // 높이가 다른 길이 겹치면 지금 달리는 높이의 길을 고른다
+    if (score < best) { best = score; hit.e = e; hit.i = i; hit.t = t; hit.d = d; hit.z = h; hit.s = lerp(e.s[i], e.s[i + 1], t); }
   }
   return hit.e;
 }
