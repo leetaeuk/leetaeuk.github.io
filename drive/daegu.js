@@ -740,7 +740,7 @@ let jumping = null;
 async function jump(g) {
   if (jumping) return; const p = jumping = { ...g }; ui.map.hidden = true; ui.menu.hidden = true; ui.hud.hidden = false; run = false; for (const c of ai) c.on = false; const z = farH(p.x, p.y); Object.assign(car, { x: p.x, y: p.y, z, v: 0, st: 0, vz: 0 }); lane = null; route = null; bindRoute(); toast((p.name || '고른 곳') + ' 둘레를 불러오는 중', 'wait'); want();
   while (!near2(p.x, p.y, 260)) { await new Promise(r => setTimeout(r, 40)); if (window.noLoop) { T += .1; want(); pump(30); } }
-  const e = RL.get(p.id), s = e ? clamp(p.s, 3, Math.max(3, e.L - 3)) : 0, n = e ? { e, s } : nearestRoad(p.x, p.y, q => q.c > 0); placeOn(n.e, Math.min(n.s, n.e.L), 1); jumping = null; run = true; camSnap = true; goal = null; farT = -99; lowDirty = true; const i = p.i ?? -1; if (i >= 0) { stamps.add(i); save(); } fresh = false; setGoal(null); toast('여기서 출발합니다', 'good'); want(); for (const c of ai) spawn(c, 40);
+  const e = RL.get(p.id), s = e ? clamp(p.s, 3, Math.max(3, e.L - 3)) : 0, n = e ? { e, s } : nearestRoad(p.x, p.y, q => q.c > 0); placeOn(n.e, Math.min(n.s, n.e.L), 1); jumping = null; pend = near = null; for (const k in keys) keys[k] = 0; for (const a of sigA) a.g = 0; run = true; camSnap = true; goal = null; farT = -99; lowDirty = true; const i = p.i ?? -1; if (i >= 0) { stamps.add(i); save(); } fresh = false; setGoal(null); toast('여기서 출발합니다', 'good'); want(); for (const c of ai) spawn(c, 40);
 }
 
 /* ---------- 화면 표시와 입력 ---------- */

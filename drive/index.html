@@ -52,7 +52,7 @@ addEventListener('error', e => { if (window.game) return; if (e.message) fail(e.
 // 지역을 고르면 그 지역의 자료와 게임만 불러온다. 다른 지역은 새로 열어서 메모리를 비운다
 (function ($) {
   var NAME = { daegu: '대구', gangnam: '서울 강남역', haeundae: '부산 해운대' }, r = null; try { r = sessionStorage.getItem('region'); sessionStorage.removeItem('region'); } catch (e) { }
-  function boot(k) { window.REGION = k; window.BM = k === 'daegu'; $('#load,#go,#dh').prop('hidden', false); $('#lead').text(k === 'daegu' ? '봉무동에서 출발해 복현동, 동성로, 수성못, 군위까지 끊기지 않고 달립니다.' : NAME[k] + '의 실제 도로를 달려 여행지 스탬프를 모으세요.'); $('#pick button').removeClass('on').filter('[data-r=' + k + ']').addClass('on'); import(k === 'daegu' ? './daegu.js?v=1798104221' : './game.js').catch(function (e) { fail(e.message); }); }
+  function boot(k) { window.REGION = k; window.BM = k === 'daegu'; $('#load,#go,#dh').prop('hidden', false); $('#lead').text(k === 'daegu' ? '봉무동에서 출발해 복현동, 동성로, 수성못, 군위까지 끊기지 않고 달립니다.' : NAME[k] + '의 실제 도로를 달려 여행지 스탬프를 모으세요.'); $('#pick button').removeClass('on').filter('[data-r=' + k + ']').addClass('on'); import(k === 'daegu' ? './daegu.js?v=1798104552' : './game.js').catch(function (e) { fail(e.message); }); }
   $('#pick').on('click', 'button', function () { var k = this.dataset.r; if (k === window.REGION) return; if (!window.REGION) return boot(k); try { sessionStorage.setItem('region', k); } catch (e) { } location.reload(); });
   if (NAME[r]) boot(r);
 })(jQuery);
