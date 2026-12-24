@@ -20,9 +20,10 @@ async function image(n) {
   const c = document.createElement('canvas'); c.width = c.height = 4; const g = c.getContext('2d'); g.fillStyle = n.endsWith('_n') ? '#8080ff' : n.endsWith('_m') ? '#ffd000' : '#b8b4aa'; g.fillRect(0, 0, 4, 4); return new THREE.CanvasTexture(c);
 }
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const SEAR = window.REGION === 'yeosu', DIR = SEAR ? 'yeosu/' : 'city/';      // 지역마다 자료 폴더만 다르다
 let C, G, W, CARD, OX = 0, OY = 0, CUR = null;            // 대구 전체 자료, 길찾기 그래프, 지금 만드는 칸의 원점과 물체 목록
 async function load() {
-  const files = [['city/city.json', 1660e3], ['car.json', 1008e3]], total = files.reduce((s, f) => s + f[1], 0); let got = 0;
+  const files = [[DIR + 'city.json', SEAR ? 460e3 : 1660e3], ['car.json', 1008e3]], total = files.reduce((s, f) => s + f[1], 0); let got = 0;
   const texs = Promise.all(IMG.map(async n => { TX[n] = await image(n); }));
   const data = await Promise.all(files.map(async ([f]) => {
     const r = await fetch(f); if (!r.ok) throw Error(f + ' ' + r.status); if (!r.body) return r.json(); const rd = r.body.getReader(), parts = [];
@@ -58,7 +59,7 @@ function want() {              // 차 앞쪽을 먼저 부른다
 }
 async function fetchTile(t) {
   tiles.set(t.k, t); inflight++; t.low = []; t.near = null;
-  try { const r = await fetch('city/t/' + t.i + '_' + t.j + '.json?' + C.v); if (!r.ok) throw Error(r.status); const s = await r.text(); if (!t.dead) t.raw = s; } catch { t.fail = (t.fail || 0) + 1; setTimeout(() => { if (!t.dead) { tiles.delete(t.k); t.dead = true; } }, 1500); }     // 잠시 뒤 다시 부른다
+  try { const r = await fetch(DIR + 't/' + t.i + '_' + t.j + '.json?' + C.v); if (!r.ok) throw Error(r.status); const s = await r.text(); if (!t.dead) t.raw = s; } catch { t.fail = (t.fail || 0) + 1; setTimeout(() => { if (!t.dead) { tiles.delete(t.k); t.dead = true; } }, 1500); }     // 잠시 뒤 다시 부른다
   inflight--;
 }
 const wipe = l => { for (const m of l) { scene.remove(m); if (m.isInstancedMesh) m.dispose(); if (!m.userData.shared) m.geometry.dispose(); } l.length = 0; };
@@ -77,7 +78,7 @@ function pick() {
 }
 function pump(ms) {
   const t0 = performance.now(); let n = 0;
-  do { if (!jobNow && !(jobNow = pick())) break; const j = jobNow; OX = j.t.x0; OY = j.t.y0; let r; CUR = j; try { r = j.t.dead ? { done: true } : j.g.next(); } finally { CUR = null; OX = OY = 0; } if (r.done) { if (j.t.dead) { j.out && wipe(j.out); if (j.tmp) wipe(j.tmp); } jobNow = null; } n++; } while (performance.now() - t0 < ms);
+  do { if (!jobNow && !(jobNow = pick())) break; const j = jobNow; OX = j.t.x0; OY = j.t.y0; let r; CUR = j; try { r = j.t.dead ? { done: true } : j.g.next(); } catch (e) { console.error(e); r = { done: true }; if (j.t.near) j.t.nearOk = true; else j.t.lowOk = true; } finally { CUR = null; OX = OY = 0; } if (r.done) { if (j.t.dead) { j.out && wipe(j.out); if (j.tmp) wipe(j.tmp); } jobNow = null; } n++; } while (performance.now() - t0 < ms);
   return n;
 }
 function add(m, far) { m.matrixAutoUpdate = false; m.updateMatrix(); m.updateMatrixWorld(true); if (far) m.userData.far = far; scene.add(m); if (CUR) { CUR.out ||= []; CUR.out.push(m); m.visible = false; } return m; }
@@ -250,8 +251,8 @@ let farMesh = [], farT = -99, farAt = [1e9, 0], skyMesh;
 function farLand() {
   if (!lowDirty && Math.hypot(car.x - farAt[0], car.y - farAt[1]) < 700 || T - farT < 1 && farMesh.length) return; lowDirty = false; farT = T; farAt = [car.x, car.y]; for (const m of farMesh) { scene.remove(m); m.geometry.dispose(); } farMesh = [];
   const low = (i, j) => tiles.get(tk(i, j))?.lowOk, S1 = 1000, cx = Math.round(car.x / S1) * S1, cy = Math.round(car.y / S1) * S1, slope = (x, y, s) => { const a = farH(x - s, y) - farH(x + s, y), b = farH(x, y - s) - farH(x, y + s), l = Math.hypot(a, b, 2 * s); return [a / l, b / l, 2 * s / l]; }, o = [OX, OY]; OX = cx; OY = cy;
-  for (const [g, r, inn] of [[250, 6000, 0], [1000, 14000, 5000]]) { const m = new Geo(), n = r * 2 / g; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = cx - r + i * g, y = cy - r + j * g; let z = farH(x, y); const lo = clamp((z - 75) / 60, 0, 1); z -= 3; m.v(x, y, z, lo, lo, lo, 0, 0, ...slope(x, y, g)); }
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, x = cx - r + (i + .5) * g, y = cy - r + (j + .5) * g; if (inn ? Math.max(Math.abs(x - cx), Math.abs(y - cy)) < 6000 : low(Math.floor(x / TS), Math.floor(y / TS))) continue; m.i.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); } const q = m.mesh(farMat, { recv: false }); q.renderOrder = inn ? 1 : 0; farMesh.push(q); }
+  for (const [g, r, inn] of [[250, 6000, 0], [1000, 14000, 5000]]) { const m = new Geo(), wa = new Geo(1), sea = C.sea ? (x, y) => { const k = wa.p.length / 3, a = g / 2; for (const [u, v] of [[-a, -a], [a, -a], [a, a], [-a, a]]) wa.v(x + u, y + v, .4, 1, 1, 1, (x + u) / 14, (y + v) / 14); wa.i.push(k, k + 1, k + 2, k, k + 2, k + 3); } : null, n = r * 2 / g; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = cx - r + i * g, y = cy - r + j * g; let z = farH(x, y); const lo = clamp((z - (C.sea ? 12 : 75)) / (C.sea ? 25 : 60), 0, 1); z -= C.sea && z <= 1 ? 14 : 3; m.v(x, y, z, lo, lo, lo, 0, 0, ...slope(x, y, g)); }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, x = cx - r + (i + .5) * g, y = cy - r + (j + .5) * g; if (inn ? Math.max(Math.abs(x - cx), Math.abs(y - cy)) < 6000 : low(Math.floor(x / TS), Math.floor(y / TS))) continue; if (sea) { const h = [farH(x - g / 2, y - g / 2), farH(x + g / 2, y - g / 2), farH(x - g / 2, y + g / 2), farH(x + g / 2, y + g / 2)]; if (Math.min(...h) <= 1) sea(x, y); if (Math.max(...h) <= 1) continue; } m.i.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); } const q = m.mesh(farMat, { recv: false }); q.renderOrder = inn ? 1 : 0; farMesh.push(q); if (wa.i.length) farMesh.push(wa.mesh(waterMat, { recv: false })); }
   [OX, OY] = o;
   if (!skyMesh) { const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, .5, 0); skyMesh = new THREE.InstancedMesh(g, stripeMat(false), 3200); skyMesh.frustumCulled = false; skyMesh.matrixAutoUpdate = false; scene.add(skyMesh); for (let i = 0; i < 3200; i++) skyMesh.setColorAt(i, new THREE.Color(1, 1, 1)); }
   const q = C.tall, l = []; for (let i = 0; i < q.length; i += 8) { const d = Math.hypot(q[i] - car.x, q[i + 1] - car.y); if (d < 7000 && !low(Math.floor(q[i] / TS), Math.floor(q[i + 1] / TS))) l.push([d, i]); } if (l.length > 3200) l.sort((a, b) => a[0] - b[0]); let n = 0; const c = new THREE.Color();
@@ -574,7 +575,7 @@ function tickCar(dt) {
     const px = nx + Math.cos(c.a) * f, py = ny + Math.sin(c.a) * f;
     for (const s of wallHash.get(key(px, py)) || []) { if (c.z > s[5] || c.z + 1 < s[4] || overRoad(s)) continue; const dx = s[2] - s[0], dy = s[3] - s[1], t = clamp(((px - s[0]) * dx + (py - s[1]) * dy) / (dx * dx + dy * dy + 1e-9), 0, 1), ox = px - s[0] - t * dx, oy = py - s[1] - t * dy, d = Math.hypot(ox, oy); if (d < 1.05 && d > 1e-4) { const p = 1.05 - d; nx += ox / d * p; ny += oy / d * p; crash(); c.v *= Math.abs(c.v) > 3 ? -.18 : .9; } }
   }
-  let g = ground(nx, ny, c.z); if (!tileAt(nx, ny)?.ok) { nx = c.x; ny = c.y; c.v = 0; g = c.z; if (T - edgeT > 3) { edgeT = T; toast(C.has.has(tk(Math.floor((c.x + Math.cos(c.a) * 8) / TS), Math.floor((c.y + Math.sin(c.a) * 8) / TS))) ? '앞길을 불러오는 중' : '대구 지도의 끝입니다'); } }
+  let g = ground(nx, ny, c.z); if (!tileAt(nx, ny)?.ok) { nx = c.x; ny = c.y; c.v = 0; g = c.z; if (T - edgeT > 3) { edgeT = T; toast(C.has.has(tk(Math.floor((c.x + Math.cos(c.a) * 8) / TS), Math.floor((c.y + Math.sin(c.a) * 8) / TS))) ? '앞길을 불러오는 중' : '지도의 끝입니다'); } }
   if (g - c.z > 1.1 || (was && !c.on && c.z - g > .9)) {
     crash(); g = ground(c.x, c.y, c.z);
     if (c.on && hit.e) { const e = hit.e, p = at(e, hit.s), d = Math.hypot(p.x - c.x, p.y - c.y) || 1, turn = wrap(p.a - c.a), t = Math.abs(turn) > Math.PI / 2 ? wrap(turn + Math.PI) : turn; c.x += (p.x - c.x) / d * .12; c.y += (p.y - c.y) / d * .12; c.a = wrap(c.a + clamp(t, -1, 1) * 3 * dt); c.v *= 1 - 2.5 * dt; }   // 난간을 따라 미끄러진다
@@ -676,7 +677,7 @@ function mapOf(t) {
   for (let j = 0; j < 40; j++) for (let i = 0; i < 40; i++) { g.fillStyle = K[t.C[j * 41 + i] & 7]; g.fillRect(mX(t.x0 + i * 12.5), mY(t.y0 + (j + 1) * 12.5), 6.9, 6.9); }
   g.fillStyle = '#8fbfdc'; for (const [r3, hs] of t.d_.w || []) { const w = t.P3(r3); g.beginPath(); for (let i = 0; i < w.length; i += 3) g.lineTo(mX(w[i]), mY(w[i + 1])); g.closePath(); for (const h0 of hs) { const h = t.P2(h0); for (let i = 0; i < h.length; i += 2) g[i ? 'lineTo' : 'moveTo'](mX(h[i]), mY(h[i + 1])); g.closePath(); } g.fill('evenodd'); }
   g.fillStyle = '#b5b2ab'; for (const b of t.B) { g.beginPath(); for (let i = 0; i < b[6].length; i += 2) g.lineTo(mX(b[6][i]), mY(b[6][i + 1])); g.fill(); }
-  const L = []; around(t, q => { for (const e of q.R) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = 0; i < e.n * 3; i += 3) { a = Math.min(a, e.p[i]); b = Math.max(b, e.p[i]); c = Math.min(c, e.p[i + 1]); d = Math.max(d, e.p[i + 1]); } if (b > t.x0 - 25 && a < t.x0 + TS + 25 && d > t.y0 - 25 && c < t.y0 + TS + 25) L.push(e); } return true; });
+  const L = []; around(t, q => { if (!q?.R) return true; for (const e of q.R) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = 0; i < e.n * 3; i += 3) { a = Math.min(a, e.p[i]); b = Math.max(b, e.p[i]); c = Math.min(c, e.p[i + 1]); d = Math.max(d, e.p[i + 1]); } if (b > t.x0 - 25 && a < t.x0 + TS + 25 && d > t.y0 - 25 && c < t.y0 + TS + 25) L.push(e); } return true; });
   g.lineCap = g.lineJoin = 'round'; for (const ps of [0, 1]) for (let c = 8; c >= 0; c--) { g.strokeStyle = ps ? (c < 2 ? '#f0a04b' : c < 4 ? '#ffd873' : '#fff') : '#8d8a83'; for (const e of L) if (e.c === c) { g.lineWidth = Math.max(1.6, e.w * MS) + (ps ? 0 : 1.6); g.beginPath(); for (let i = 0; i < e.n; i++) g.lineTo(mX(e.p[i * 3]), mY(e.p[i * 3 + 1])); g.stroke(); } }
 }
 function overlay(g, k, names, lim = 1e9) {     // k: 화면 1px에 해당하는 지도 단위
@@ -701,7 +702,7 @@ const big = { x: 0, y: 0, s: 0, paths: null, sel: null }; let bigQ = false;
 function drawBig() {
   bigQ = false; const c = ui.big, d = devicePixelRatio || 1, w = c.clientWidth * d, h = c.clientHeight * d; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const g = c.getContext('2d');
   if (!big.paths) { big.paths = Array.from({ length: 6 }, () => new Path2D()); for (let k = 0; k < G.id.length; k++) { const q = Math.min(5, G.c[k] & 15), p = big.paths[q]; p.moveTo(mX(G.nx[G.a[k]]), mY(G.ny[G.a[k]])); p.lineTo(mX(G.nx[G.b[k]]), mY(G.ny[G.b[k]])); } const poly = (l, p) => { for (const q of l) { for (let i = 0; i < q.length; i += 2) p[i ? 'lineTo' : 'moveTo'](mX(q[i]), mY(q[i + 1])); p.closePath(); } return p; }; big.water = poly(C.water, new Path2D()); big.area = poly([C.area], new Path2D()); }
-  const s = big.s * d; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#cfd6cb'; g.fillRect(0, 0, w, h); g.setTransform(s, 0, 0, s, w / 2 - mX(big.x) * s, h / 2 - mY(big.y) * s); g.fillStyle = '#e4ead9'; g.fill(big.area); g.fillStyle = '#8fbfdc'; g.fill(big.water); g.lineCap = 'round';
+  const s = big.s * d; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#cfd6cb'; g.fillRect(0, 0, w, h); g.setTransform(s, 0, 0, s, w / 2 - mX(big.x) * s, h / 2 - mY(big.y) * s); g.fillStyle = '#e4ead9'; g.fill(big.area); g.fillStyle = '#8fbfdc'; g.fill(big.water, C.sea ? 'evenodd' : 'nonzero'); g.lineCap = 'round';
   const px = d / s, show = [1, 1, 1, .02, .09, .3]; for (const q of [5, 4, 3, 2, 1, 0]) if (big.s >= show[q] || q < 3) { const wd = Math.max([2.6, 2.4, 2, 1.6, 1.3, 1][q] * px, [20, 18, 16, 12, 8, 6][q] * MS); g.strokeStyle = '#8d8a83'; g.lineWidth = wd + 1.4 * px; if (q < 4) g.stroke(big.paths[q]); g.strokeStyle = q < 2 ? '#f0a04b' : q < 4 ? '#ffd873' : '#fff'; g.lineWidth = wd; g.stroke(big.paths[q]); }
   if (big.s > .35) for (const t of tiles.values()) if (t.map) g.drawImage(t.map, mX(t.x0), mY(t.y0 + TS), TS * MS + .3, TS * MS + .3); overlay(g, px, C.dest.map(d => [mX(d[6]) - 9 * px, mY(d[7]) + 8 * px, 18 * px])); g.translate(mX(car.x), mY(car.y)); g.rotate(Math.PI / 2 - car.a); arrow(g, px); ui.jump.hidden = !goal;
 }
@@ -736,7 +737,7 @@ function hud() {
   set('g', goal ? goal.name + '까지 ' + (route ? routeLen > 950 ? (routeLen / 1000).toFixed(1) + 'km' : Math.round(routeLen / 10) * 10 + 'm' : '길 없음') : '', v => ui.goal.textContent = v);
   set('s', near ? near.now + (near.s.ok ? 1 : 0) : '', v => { ui.light.hidden = !v; if (v) { ui.light.firstElementChild.style.background = { R: '#ff3b30', Y: '#ffc400', G: '#19d27a', L: '#19d27a' }[v[0]]; ui.light.lastElementChild.textContent = { R: '정지', Y: '황색, 정지 준비', G: '직진', L: '좌회전' }[v[0]] + (v[1] === '1' ? '' : ' (추정 신호등)'); } });
 }
-const KEY = 'drive-daegu'; function save() { try { localStorage.setItem(KEY, JSON.stringify([...stamps].map(i => C.dest[i][0]))); } catch { } }
+const KEY = SEAR ? 'drive-yeosu' : 'drive-daegu'; function save() { try { localStorage.setItem(KEY, JSON.stringify([...stamps].map(i => C.dest[i][0]))); } catch { } }
 function drawDest() { ui.cnt.textContent = `스탬프 ${stamps.size}/${W.dest.length}`; ui.dest.replaceChildren(...W.dest.map((d, i) => { const l = document.createElement('li'), b = document.createElement('button'), s = document.createElement('small'), m = document.createElement('em'); b.append(d[0], s, m); s.textContent = d[1]; m.textContent = stamps.has(i) ? '스탬프 완료' : goal?.i === i ? '안내 중' : ''; b.dataset.i = i; if (goal?.i === i) b.className = 'sel'; l.append(b); return l; })); }
 function play(on) { run = on; ui.menu.hidden = on; ui.hud.hidden = !on; ui.map.hidden = true; camSnap = true; for (const k in keys) keys[k] = 0; if (on) { ui.go.textContent = '이어서 운전'; if (!ready) toast('출발 준비 중', 'wait'); } else drawDest(); }
 function bigMap(on) { ui.map.hidden = !on; run = !on; if (on) { if (!big.s) big.s = .12; big.x = car.x; big.y = car.y; drawBig(); } }
@@ -780,7 +781,7 @@ function loop(t) {
   if (!run && MOBILE) { T += dt; if (jobNow || inflight || !near2(car.x, car.y, 180)) { world(8); draw(dt); } return; } step(dt); draw(dt);
   if (dt < .2) { slowT += dt; if (++slowN === 90) { const a = slowT / 90; if (a > .024 && ratio > .7) { ratio = Math.max(.7, ratio * .82); renderer.setPixelRatio(ratio); resize(); if (ratio < 1 && sun.shadow.mapSize.x > 1024 && MOBILE) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } } slowT = slowN = 0; } }   // 느리면 해상도를 낮춘다
 }
-const FACTS = [['도로', '모양, 이름, 일방통행, 다리와 터널 위치는 OpenStreetMap 데이터입니다. 차로 수는 지도에 기록된 도로는 기록대로, 가까운 같은 이름의 도로에 기록이 있으면 그 값으로, 나머지는 이름과 등급, 건물 사이 간격으로 추정했습니다. 차로 폭, 정지선 위치, 다리 높이, 터널 모양은 추정입니다. 노면 화살표는 회전차로가 기록된 도로만 기록대로이고 나머지는 추정입니다.'], ['건물', '위치와 바닥 모양은 지도 데이터입니다. 높이나 층수가 기록된 건물은 일부이고 나머지 높이는 추정입니다. 외벽은 종류별로 만든 재질이며 실제 모습이 아닙니다. 봉무동의 주요 건물은 대구시 3D지도와 신문 기사 사진을 눈으로 보고 비슷하게 다시 그렸습니다.'], ['신호등·횡단보도', '지도에 기록된 신호 교차로는 216곳이고 783곳은 도로 등급으로 추정했습니다. 횡단보도도 일부만 기록된 자리입니다. 기둥 위치와 신호 주기는 모두 추정입니다.'], ['지형', '산과 언덕은 공개 고도 데이터입니다. 도로 주변은 매끈하게 다듬었습니다.'], ['버스정류장', '위치는 지도 데이터이고, 모양은 대구 정류장이 나온 신문 기사 사진을 보고 직접 만들었습니다. 유리 승강장은 큰길에만 두었습니다(추정).'], ['여행지·상호', 'Overture Maps 장소 데이터입니다. 폐업이나 이전이 반영되지 않았을 수 있습니다.'], ['내 차', '테슬라 모델 Y(2025, 주니퍼)의 공식 길이, 너비, 높이, 축거에 맞춰 직접 그렸습니다. 세부 곡선과 램프 모양은 추정입니다.'], ['나무·전봇대·다른 차', '실사에 가깝게 보이도록 임의로 배치했습니다.']];
+const FACTS_ = () => [['도로', '모양, 이름, 일방통행, 다리와 터널 위치는 OpenStreetMap 데이터입니다. 차로 수는 지도에 기록된 도로는 기록대로, 가까운 같은 이름의 도로에 기록이 있으면 그 값으로, 나머지는 이름과 등급, 건물 사이 간격으로 추정했습니다. 차로 폭, 정지선 위치, 다리 높이, 터널 모양은 추정입니다. 노면 화살표는 회전차로가 기록된 도로만 기록대로이고 나머지는 추정입니다.'], ['건물', '위치와 바닥 모양은 지도 데이터입니다. 높이나 층수가 기록된 건물은 일부이고 나머지 높이는 추정입니다. 외벽은 종류별로 만든 재질이며 실제 모습이 아닙니다. ' + (SEAR ? '' : '봉무동의 주요 건물은 대구시 3D지도와 신문 기사 사진을 눈으로 보고 비슷하게 다시 그렸습니다.')], ['신호등·횡단보도', '지도에 기록된 신호 교차로는 ' + C.nsig[0] + '곳이고 ' + C.nsig[1] + '곳은 도로 등급으로 추정했습니다. 횡단보도도 일부만 기록된 자리입니다. 기둥 위치와 신호 주기는 모두 추정입니다.'], ['지형', '산과 언덕은 공개 고도 데이터입니다. 도로 주변은 매끈하게 다듬었습니다.'], ['버스정류장', '위치는 지도 데이터이고, 모양은 대구 정류장이 나온 신문 기사 사진을 보고 직접 만들었습니다.' + (SEAR ? ' 여수 정류장의 실제 모양은 확인하지 못했습니다.' : '') + ' 유리 승강장은 큰길에만 두었습니다(추정).'], ['여행지·상호', 'Overture Maps 장소 데이터입니다. 폐업이나 이전이 반영되지 않았을 수 있습니다.'], ['내 차', '테슬라 모델 Y(2025, 주니퍼)의 공식 길이, 너비, 높이, 축거에 맞춰 직접 그렸습니다. 세부 곡선과 램프 모양은 추정입니다.'], ['나무·전봇대·다른 차', '실사에 가깝게 보이도록 임의로 배치했습니다.']];
 async function start() {
   buildSky(); landKit(); roadKit(); buildKit(); treeKit(); poleKit(); buildSignals(); stopsOf = stopKit({ merge, col, tex, std, put: (g, m, l) => inst(g, m, l.map(([x, y, a, z]) => new THREE.Matrix4().makeRotationY(a).setPosition(x, z, -y)), { cast: 1, far: MOBILE ? 350 : 600 }) });
   for (const d of C.dest) destL.push({ txt: d[0], bg: '#00643c', x: d[2], y: d[3], z: farH(d[2], d[3]) + 16, s: null, dest: 1 });
@@ -789,10 +790,10 @@ async function start() {
   aiMesh = [...[false, true].flatMap(trafficGeo), ...busGeo({ merge, col })].map((g, i) => { const m = new THREE.InstancedMesh(g, aiMat[i % 3], NAI); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; });
   try { for (const n of JSON.parse(localStorage.getItem(KEY) || '[]')) { const i = C.dest.findIndex(d => d[0] === n); if (i >= 0) stamps.add(i); } } catch { }
   for (let i = 0; i < NAI; i++) { ai.push({ on: false, bus: isBus(i) }); aiMesh[6].setColorAt(i, BUSBLUE); for (const k of [0, 3]) aiMesh[k].setColorAt(i, PAINT[Math.floor(rand(i + 5) * PAINT.length)]); }
-  for (const [a, b] of FACTS) { const r = ui.facts.insertRow(); r.insertCell().textContent = a; r.insertCell().textContent = b; } bind(); bindBig(); resize();
-  Object.assign(car, { x: -213, y: 48, z: 30 }); const bar = ui.load.querySelector('i'), sp = ui.load.querySelector('span'); sp.textContent = '봉무동 도로와 건물을 세우는 중';
+  for (const [a, b] of FACTS_()) { const r = ui.facts.insertRow(); r.insertCell().textContent = a; r.insertCell().textContent = b; } bind(); bindBig(); resize();
+  const [SX, SY, SN] = C.start; Object.assign(car, { x: SX, y: SY, z: farH(SX, SY) }); const bar = ui.load.querySelector('i'), sp = ui.load.querySelector('span'); sp.textContent = SN + ' 도로와 건물을 세우는 중';
   for (let n = 0; ; n++) { T += .3; want(); pump(40); let a = 0, b = 0; for (const t of tiles.values()) if (t.d0 < 420) { b++; a += t.nearOk ? 1 : t.lowOk ? .5 : t.ok ? .3 : 0; } bar.style.width = (b ? a / b * 100 : 0) + '%'; if (b && near2(car.x, car.y, 420)) break; await new Promise(r => setTimeout(r, 4)); }
-  const s = nearestRoad(-213, 48, e => e.c === 3 || e.c === 4); placeOn(s.e, s.s, 1); fresh = true; want(); placeSignals(); T += 2; farLand(); tickPorts(); for (const c of ai) spawn(c, 40); drawDest(); tickSignals(0);
+  const s = nearestRoad(SX, SY, e => e.c >= 3 && e.c <= (SEAR ? 6 : 4)); placeOn(s.e, s.s, 1); fresh = true; want(); placeSignals(); T += 2; farLand(); tickPorts(); for (const c of ai) spawn(c, 40); drawDest(); tickSignals(0);
   const open = () => { ready = true; ui.load.hidden = true; ui.go.hidden = false; ui.go.disabled = false; if (run) toast('출발!'); };
   window.game = { laneMid, car, keys, ai, step, draw, world, pump, want, tiles, jump, play, setGoal, destGoal, renderer, scene, RL, C, near2, nearestRoad, placeOn, at, terr, score, BMG, get R() { return [...RL.values()]; }, get sigA() { return sigA; }, get jobs() { return !!jobNow || inflight; }, get route() { return route; }, get routeLen() { return routeLen; }, cam: m => { camMode = m; camSnap = true; }, get goal() { return goal; } };
   ui.gl.addEventListener('webglcontextlost', () => window.fail('그래픽 메모리 부족'));
