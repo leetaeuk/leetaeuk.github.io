@@ -556,35 +556,17 @@ function playerCar() {
 const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 const car = { x: 0, y: 0, z: 0, a: 0, v: 0, st: 0, vz: 0, pitch: 0, roll: 0, e: null, on: true }, keys = { up: 0, down: 0, left: 0, right: 0, brake: 0 };
 let carMesh, aiMesh, ai = [];
-function placeOn(e, s, dir) { const p = at(e, s, dir, laneMid(e, dir)); Object.assign(car, { x: p.x, y: p.y, z: p.z, a: p.a, v: 0, st: 0, vz: 0, e }); lane = null; safe = [e, s, dir]; }
+function placeOn(e, s, dir) { const p = at(e, s, dir, laneMid(e, dir)); Object.assign(car, { x: p.x, y: p.y, z: p.z, a: p.a, v: 0, st: 0, vz: 0, e }); safe = [e, s, dir]; }
 let safe = null, bump = 0, fresh = false, trap = 0;
 function ground(x, y, z) { let e = roadAt(x, y, z); if (!e && (e = roadAt(x, y, z, 2.8)) && (e.el || e.dp)) e = null; car.on = !!e; if (e) { car.e = e; return hit.z + .06; } const d = deckAt(x, y, z); if (d !== null) { car.on = true; return d; } return terr(x, y); }      // 모퉁이 곡선과 인도 위도 도로로 친다
-let lane = null;
+// 도로를 따라 가장 가까운 지점까지의 거리. 안내선에서 벗어났는지 볼 때만 쓴다
 const along = (e, x, y) => { let b = 1e18, r = 0; const p = e.p; for (let i = 0; i < e.n - 1; i++) { const k = i * 3, dx = p[k + 3] - p[k], dy = p[k + 4] - p[k + 1], t = clamp(((x - p[k]) * dx + (y - p[k + 1]) * dy) / (dx * dx + dy * dy + 1e-9), 0, 1), q = (x - p[k] - t * dx) ** 2 + (y - p[k + 1] - t * dy) ** 2; if (q < b) { b = q; r = lerp(e.s[i], e.s[i + 1], t); } } along.d = Math.sqrt(b); return r; };
-function nextLane({ e, d }) {
-  if (route) for (let i = 0; i < route.length - 1; i++) if (route[i][0] === e && (route[i][2] >= route[i][1] ? 1 : -1) === d) { const [q, a, b] = route[i + 1]; if (q.stub) return null; if (q !== e) return { e: q, d: b > a || !a ? 1 : -1, on: true }; }
-  const h = at(e, d > 0 ? e.L : 0, d).a; let best = 1.9, r = null;
-  for (const { e: q, d: k } of nodes.get(d > 0 ? e.b : e.a) || []) { if (q === e || k < 0 && q.one) continue; const c = Math.abs(wrap(at(q, k > 0 ? Math.min(6, q.L) : Math.max(0, q.L - 6), k).a - h)) + (q.name === e.name ? 0 : .15) + Math.max(0, q.c - e.c) * .12; if (c < best) { best = c; r = { e: q, d: k }; } }
-  return r;
-}
-const laneAt = (l, m, lat) => { let { e, d } = l, s = l.s + d * m, n = l; for (let i = 0; i < 12; i++) { const over = d > 0 ? s - e.L : -s; if (over <= 0) break; const q = nextLane(n); if (!q) { s = clamp(s, 0, e.L); break; } n = q; e = q.e; d = q.d; s = d > 0 ? over : e.L - over; } const on = route && route.some(r => r[0] === e); return at(e, s, d, on ? laneMid(e, d) : laneNear(e, d, lat)); };
-const laneNear = (e, d, lat) => { const l = lanes(e), n = d > 0 ? l.f : l.b; return laneLat(e, d, clamp(Math.round((lat - (d > 0 ? l.mid : -l.mid)) / l.lw - .5), 0, Math.max(0, n - 1))); };      // 지금 있는 차로의 가운데
-function follow(c, dt) {
-  for (let i = 0; lane && i < 6; i++) { lane.s = along(lane.e, c.x, c.y); if (lane.d > 0 ? lane.s < lane.e.L - .2 : lane.s > .2) break; const q = nextLane(lane); if (!q) { lane = null; break; } lane = q; lane.s = q.d > 0 ? 0 : q.e.L; }
-  if (lane) { along(lane.e, c.x, c.y); if (along.d > lane.e.w / 2 + 4) lane = null; }
-  if (!lane && route) for (let i = 0; i < Math.min(3, route.length); i++) { const [e, a, b] = route[i]; if (e.stub) break; const s = along(e, c.x, c.y), d = b >= a ? 1 : -1; if (along.d < e.w / 2 + 9 && Math.abs(wrap(at(e, s, d).a - c.a)) < 2) { lane = { e, d, s }; break; } }      // 안내선 가까이에 있으면 안내선으로 돌아간다
-  if (!lane) { if (!roadAt(c.x, c.y, c.z, 1)) return null; const t = Math.cos(at(hit.e, hit.s).a - c.a); if (Math.abs(t) < .6 || t < 0 && hit.e.one) return null; lane = { e: hit.e, d: t > 0 ? 1 : -1, s: hit.s }; }
-  const o = at(lane.e, lane.s, lane.d), lat = (c.x - o.x) * Math.sin(o.a) - (c.y - o.y) * Math.cos(o.a), la = 4.5 + c.v * .5;
-  const far = laneAt(lane, 6 + c.v * 1.5, lat).a, end = laneAt(lane, 12 + c.v * 1.5, lat).a, bend = Math.max(Math.abs(wrap(far - c.a)), Math.abs(wrap(end - c.a))), cap = bend > 1.1 ? 6.5 : bend > .6 ? 10 : 99; if (c.v > cap) c.v -= Math.min(c.v - cap, 13 * dt);
-  const q = laneAt(lane, la, lat), g = wrap(Math.atan2(q.y - c.y, q.x - c.x) - c.a), D = Math.max(3, Math.hypot(q.x - c.x, q.y - c.y)); if (Math.abs(g) > 1.7) { lane = null; return null; }
-  return clamp(Math.atan(2.7 * 2 * Math.sin(g) / D), -.55, .55);
-}
 function tickCar(dt) {
-  const k = keys, c = car, off = !c.on, max = off ? 11 : 45;
+  const k = keys, c = car, max = 45;
   if (k.up) c.v += (c.v < -.5 ? 11 : 6.4 * (1 - Math.max(0, c.v) / max)) * dt; else if (!k.down) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), (1.1 + c.v * c.v * .0016) * dt);
-  if (k.down) c.v = c.v > .3 ? c.v - 11 * dt : Math.max(-7, c.v - 4 * dt); if (k.brake) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 15 * dt); if (off && c.v > max) c.v -= 9 * dt;
-  const la = 14 + Math.abs(c.v) * 1.6, lx = c.x + Math.cos(c.a) * la, ly = c.y + Math.sin(c.a) * la; if (c.v > 2 && !tileAt(lx, ly)?.ok && C.has.has(tk(Math.floor(lx / TS), Math.floor(ly / TS)))) { c.v = Math.max(0, c.v - 22 * dt); if (T - edgeT > 3) { edgeT = T; toast('앞길을 불러오는 중'); } }      // 앞 칸이 아직 없으면 멈춰 기다린다
-  const help = !k.left && !k.right && c.v > 1 ? follow(c, dt) : (lane = null), want = help !== null ? help : (k.left - k.right) * lerp(.58, .085, clamp(Math.abs(c.v) / 30, 0, 1)); c.st += clamp(want - c.st, -2.2 * dt, 2.2 * dt);
+  if (k.down) c.v = c.v > .3 ? c.v - 11 * dt : Math.max(-7, c.v - 4 * dt); if (k.brake) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 15 * dt);
+  const la = 14 + Math.abs(c.v) * 1.6, lx = c.x + Math.cos(c.a) * la, ly = c.y + Math.sin(c.a) * la; if (c.v > 2 && !tileAt(lx, ly)?.ok && C.has.has(tk(Math.floor(lx / TS), Math.floor(ly / TS)))) { c.v = Math.max(0, c.v - 22 * dt); if (T - edgeT > 3) { edgeT = T; toast('앞길을 불러오는 중', 'wait2'); } }      // 앞 칸이 아직 없으면 멈춰 기다린다
+  const want = (k.left - k.right) * lerp(.58, .085, clamp(Math.abs(c.v) / 30, 0, 1)); c.st += clamp(want - c.st, -2.2 * dt, 2.2 * dt);
   c.a = wrap(c.a + c.v * Math.tan(c.st) / 2.7 * dt);
   let nx = c.x + Math.cos(c.a) * c.v * dt, ny = c.y + Math.sin(c.a) * c.v * dt; const was = c.on;
   for (const f of [1.25, -1.25]) {       // 건물 충돌
@@ -738,7 +720,7 @@ function tapBig(e) {
 // 고른 곳에서 출발: 그 둘레를 다 불러온 뒤에 차를 놓는다
 let jumping = null;
 async function jump(g) {
-  if (jumping) return; const p = jumping = { ...g }; ui.map.hidden = true; ui.menu.hidden = true; ui.hud.hidden = false; run = false; for (const c of ai) c.on = false; const z = farH(p.x, p.y); Object.assign(car, { x: p.x, y: p.y, z, v: 0, st: 0, vz: 0 }); lane = null; route = null; bindRoute(); toast((p.name || '고른 곳') + ' 둘레를 불러오는 중', 'wait'); want();
+  if (jumping) return; const p = jumping = { ...g }; ui.map.hidden = true; ui.menu.hidden = true; ui.hud.hidden = false; run = false; for (const c of ai) c.on = false; const z = farH(p.x, p.y); Object.assign(car, { x: p.x, y: p.y, z, v: 0, st: 0, vz: 0 }); route = null; bindRoute(); toast((p.name || '고른 곳') + ' 둘레를 불러오는 중', 'wait'); want();
   while (!near2(p.x, p.y, 260)) { await new Promise(r => setTimeout(r, 40)); if (window.noLoop) { T += .1; want(); pump(30); } }
   const e = RL.get(p.id), s = e ? clamp(p.s, 3, Math.max(3, e.L - 3)) : 0, n = e ? { e, s } : nearestRoad(p.x, p.y, q => q.c > 0); placeOn(n.e, Math.min(n.s, n.e.L), 1); jumping = null; pend = near = null; for (const k in keys) keys[k] = 0; for (const a of sigA) a.g = 0; run = true; camSnap = true; goal = null; farT = -99; lowDirty = true; const i = p.i ?? -1; if (i >= 0) { stamps.add(i); save(); } fresh = false; setGoal(null); toast('여기서 출발합니다', 'good'); want(); for (const c of ai) spawn(c, 40);
 }

@@ -446,30 +446,11 @@ let carMesh, aiMesh, ai = [];
 function placeOn(e, s, dir) { const p = at(e, s, dir, e.one ? 0 : laneMid(e)); Object.assign(car, { x: p.x, y: p.y, z: p.z, a: p.a, v: 0, st: 0, vz: 0, e }); safe = [e, s, dir]; }
 let safe = null, bump = 0, fresh = false, trap = 0;
 function ground(x, y, z) { const e = roadAt(x, y, z); car.on = !!e; if (e) { car.e = e; return hit.z + .06; } const d = deckAt(x, y, z); if (d !== null) { car.on = true; return d; } return terr(x, y); }
-// 방향을 누르지 않으면 차로를 따라간다. 안내선이 있으면 안내선으로, 없으면 가장 곧은 길로 이어 간다. 급한 모퉁이 앞에서는 속도를 줄인다
-let lane = null;
-const along = (e, x, y) => { let b = 1e18, r = 0; const p = e.p; for (let i = 0; i < e.n - 1; i++) { const k = i * 3, dx = p[k + 3] - p[k], dy = p[k + 4] - p[k + 1], t = clamp(((x - p[k]) * dx + (y - p[k + 1]) * dy) / (dx * dx + dy * dy + 1e-9), 0, 1), q = (x - p[k] - t * dx) ** 2 + (y - p[k + 1] - t * dy) ** 2; if (q < b) { b = q; r = lerp(e.s[i], e.s[i + 1], t); } } along.d = Math.sqrt(b); return r; };
-function nextLane({ e, d }) {
-  if (route) for (let i = 0; i < route.length - 1; i++) if (route[i][0] === e && (route[i][2] >= route[i][1] ? 1 : -1) === d) { const [q, a, b] = route[i + 1]; if (q !== e) return { e: q, d: b > a || !a ? 1 : -1, on: true }; }
-  const h = at(e, d > 0 ? e.L : 0, d).a; let best = 1.9, r = null;
-  for (const { e: q, d: k } of nodes.get(d > 0 ? e.b : e.a)) { if (q === e || k < 0 && q.one) continue; const c = Math.abs(wrap(at(q, k > 0 ? Math.min(6, q.L) : Math.max(0, q.L - 6), k).a - h)) + (q.name === e.name ? 0 : .15) + Math.max(0, q.c - e.c) * .12; if (c < best) { best = c; r = { e: q, d: k }; } }
-  return r;
-}
-const laneAt = (l, m, lat) => { let { e, d } = l, s = l.s + d * m, n = l; for (let i = 0; i < 12; i++) { const over = d > 0 ? s - e.L : -s; if (over <= 0) break; const q = nextLane(n); if (!q) { s = clamp(s, 0, e.L); break; } n = q; e = q.e; d = q.d; s = d > 0 ? over : e.L - over; } const hi = Math.max(.3, e.w / 2 - 1.5), on = route && route.some(r => r[0] === e); return at(e, s, d, on ? (e.one ? 0 : laneMid(e)) : clamp(lat, e.one ? -hi : Math.min(hi, 1.4), hi)); };
-function follow(c, dt) {
-  for (let i = 0; lane && i < 6; i++) { lane.s = along(lane.e, c.x, c.y); if (lane.d > 0 ? lane.s < lane.e.L - .2 : lane.s > .2) break; const q = nextLane(lane); if (!q) { lane = null; break; } lane = q; lane.s = q.d > 0 ? 0 : q.e.L; }
-  if (lane) { along(lane.e, c.x, c.y); if (along.d > lane.e.w / 2 + 4) lane = null; }
-  if (!lane) { if (!roadAt(c.x, c.y, c.z, 1)) return null; const t = Math.cos(at(hit.e, hit.s).a - c.a); if (Math.abs(t) < .6 || t < 0 && hit.e.one) return null; lane = { e: hit.e, d: t > 0 ? 1 : -1, s: hit.s }; }
-  const o = at(lane.e, lane.s, lane.d), lat = (c.x - o.x) * Math.sin(o.a) - (c.y - o.y) * Math.cos(o.a), la = 4.5 + c.v * .5;
-  const far = laneAt(lane, 6 + c.v * 1.5, lat).a, end = laneAt(lane, 12 + c.v * 1.5, lat).a, bend = Math.max(Math.abs(wrap(far - c.a)), Math.abs(wrap(end - c.a))), cap = bend > 1.1 ? 6.5 : bend > .6 ? 10 : 99; if (c.v > cap) c.v -= Math.min(c.v - cap, 13 * dt);
-  const q = laneAt(lane, la, lat), g = wrap(Math.atan2(q.y - c.y, q.x - c.x) - c.a), D = Math.max(3, Math.hypot(q.x - c.x, q.y - c.y)); if (Math.abs(g) > 1.7) { lane = null; return null; }
-  return clamp(Math.atan(2.7 * 2 * Math.sin(g) / D), -.55, .55);
-}
 function tickCar(dt) {
-  const k = keys, c = car, off = !c.on, max = off ? 11 : 45;
+  const k = keys, c = car, max = 45;
   if (k.up) c.v += (c.v < -.5 ? 11 : 6.4 * (1 - Math.max(0, c.v) / max)) * dt; else if (!k.down) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), (1.1 + c.v * c.v * .0016) * dt);
-  if (k.down) c.v = c.v > .3 ? c.v - 11 * dt : Math.max(-7, c.v - 4 * dt); if (k.brake) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 15 * dt); if (off && c.v > max) c.v -= 9 * dt;
-  const help = !k.left && !k.right && c.v > 1 ? follow(c, dt) : (lane = null), want = help !== null ? help : (k.left - k.right) * lerp(.58, .085, clamp(Math.abs(c.v) / 30, 0, 1)); c.st += clamp(want - c.st, -2.2 * dt, 2.2 * dt);
+  if (k.down) c.v = c.v > .3 ? c.v - 11 * dt : Math.max(-7, c.v - 4 * dt); if (k.brake) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 15 * dt);
+  const want = (k.left - k.right) * lerp(.58, .085, clamp(Math.abs(c.v) / 30, 0, 1)); c.st += clamp(want - c.st, -2.2 * dt, 2.2 * dt);
   c.a = wrap(c.a + c.v * Math.tan(c.st) / 2.7 * dt);
   let nx = c.x + Math.cos(c.a) * c.v * dt, ny = c.y + Math.sin(c.a) * c.v * dt; const was = c.on;
   for (const f of [1.25, -1.25]) {       // 건물 충돌
