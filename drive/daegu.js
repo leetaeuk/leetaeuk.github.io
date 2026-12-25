@@ -40,9 +40,9 @@ const packs = new Map(); function packOf(i, j) {
 async function tileText(i, j) { const b = await packOf(i, j), L = new Uint32Array(b, 0, 16), n = (i & 3) + 4 * (j & 3); let o = 64; for (let k = 0; k < n; k++) o += L[k]; return gunzip(new Uint8Array(b, o, L[n])); }
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const SEAR = window.REGION !== 'daegu', DIR = SEAR ? window.REGION + '/' : 'city/';      // 지역마다 자료 폴더만 다르다
-let C, G, W, CARD, OX = 0, OY = 0, CUR = null;            // 대구 전체 자료, 길찾기 그래프, 지금 만드는 칸의 원점과 물체 목록
+let C, G, W, CARD, CARS15, OX = 0, OY = 0, CUR = null;            // 대구 전체 자료, 길찾기 그래프, 지금 만드는 칸의 원점과 물체 목록
 async function load() {
-  const files = [[DIR + 'city.json', { yeosu: 604e3, busan: 1862e3, seoul: 3000e3 }[window.REGION] || 1610e3], ['car.json', 1008e3]], total = files.reduce((s, f) => s + f[1], 0); let got = 0;
+  const files = [[DIR + 'city.json', { yeosu: 604e3, busan: 1862e3, seoul: 3000e3 }[window.REGION] || 1610e3], ['car2.json', 1300e3], ['cars.json', 2340e3]], total = files.reduce((s, f) => s + f[1], 0); let got = 0;
   const texs = Promise.all(IMG.map(async n => { TX[n] = await image(n); }));
   const data = await Promise.all(files.map(async ([f]) => {
     const r = await fetch(f); if (!r.ok) throw Error(f + ' ' + r.status); if (!r.body) return r.json(); const rd = r.body.getReader(), parts = [];
@@ -54,7 +54,7 @@ async function load() {
 const segHash = new Map(), wallHash = new Map(), treeHash = new Map(), fillHash = new Map(), RL = new Map(), nodes = new Map(), tiles = new Map(), CELL = 20;
 const key = (x, y) => (Math.floor(x / CELL) + 5000) * 20000 + Math.floor(y / CELL) + 5000, tk = (i, j) => (i + 500) * 2000 + j + 500;
 const push = (m, k, v) => { const a = m.get(k); a ? a.push(v) : m.set(k, [v]); };
-function prepare([city, cars]) {
+function prepare([city, cars, cars15]) { CARS15 = cars15;
   CARD = cars; C = city; W = { dest: city.dest }; C.has = new Set(); for (let i = 0; i < C.tiles.length; i += 2) C.has.add(tk(C.tiles[i], C.tiles[i + 1]));
   const I = (s, T) => new T(bytes(s).buffer); G = { nid: I(C.nid, Uint32Array), nx: I(C.nx, Int32Array), ny: I(C.ny, Int32Array), a: I(C.ga, Uint32Array), b: I(C.gb, Uint32Array), id: I(C.gi, Uint32Array), L: I(C.gl, Uint16Array), c: I(C.gc, Uint8Array), v: I(C.gv, Uint8Array), n: I(C.gn, Uint16Array), at: new Map() };
   C.far.H = I(C.far.h, Uint16Array); const N = C.nn, n = G.id.length, head = new Uint32Array(N + 1);
@@ -666,7 +666,7 @@ function tickLabels() {
 let BMS = 0, aiMat; const BMG = [];
 function* bongmu() {
   landmarks({ Geo, tex, std, col, rand }); yield; const addWall = w => wallIn(w); underpass({ Geo, std, col, tex, TT, addWall }); yield;
-  street({ Geo, tex, std, col, rand, R: [...RL.values()], at, terr, aiGeo: aiMesh.slice(0, 6).map(m => m.geometry), aiMat, paint: PAINT, scene: { add }, MOBILE, addWall }); show(BMG); BMS = 2;
+  street({ Geo, tex, std, col, rand, R: [...RL.values()], at, terr, park: (x, y, z, a) => { const q = x * 7 + y, k = kindOf(rand(q)); push(parkHash, key(x, y), { x, y, z, a, p: 0, k, c: paintOf(k, rand(q + 1)), t: null }); parkAt = [1e9, 0]; }, scene: { add }, MOBILE, addWall }); show(BMG); BMS = 2;
 }
 
 /* ---------- 신호등 ---------- */
@@ -703,60 +703,34 @@ function tickSignals(dt) {
 const active = a => a && (a.s.ok || showEst);
 
 /* ---------- 차 ---------- */
-/* 차종: 국내에서 흔한 크기와 비례로 그린다. 상표는 넣지 않는다. 앞쪽이 +x, 단위 m */
-const SUVB = { top: [[2.3, .74], [2.05, .98], [1.1, 1.1], [.6, 1.12], [-2, 1.13], [-2.3, 1.06]], wid: [[2.3, .72], [2, .87], [1, .94], [-1.7, .94], [-2.3, .84]], bot: [[2.4, .36], [1.9, .24], [-1.9, .24], [-2.4, .4]], lamp: [.76, .92], tail: [.8, 1.0], gz: 1.09, zt: [[1.12, 1.1], [.35, 1.62], [-.4, 1.7], [-1.75, 1.66], [-2.12, 1.3], [-2.2, 1.1]], roof: [.3, -1.85], pil: [[9, .82], [-.36, -.46], [-1.7, -9]], gw: [.86, .62], wx: [1.42, -1.38], wr: .335, ty: .8, mir: .72 };
-const SEDAN = { top: [[2.38, .62], [2.1, .8], [1.1, .95], [.6, .97], [-1.6, 1.02], [-2.2, 1.0], [-2.38, .88]], wid: [[2.38, .66], [2.05, .84], [1.1, .92], [-1.5, .92], [-2.1, .86], [-2.38, .74]], bot: SUVB.bot, lamp: [.64, .79], tail: [.74, .92], gz: .95, zt: [[1.2, .95], [.2, 1.38], [-.35, 1.46], [-1, 1.42], [-1.95, 1.0]], roof: [.12, -1.05], pil: [[9, .85], [-.36, -.46], [-1.28, -9]], gw: [.86, .62], wx: [1.42, -1.38], wr: .335, ty: .8, mir: .72 };
-const VEH = [SEDAN, SUVB,
-  // 경차, 네모난 모양
-  { top: [[1.8, .74], [1.62, .92], [1.2, 1.0], [-1.7, 1.05], [-1.8, .98]], wid: [[1.8, .64], [1.6, .75], [.9, .8], [-1.6, .8], [-1.8, .74]], bot: [[1.8, .34], [1.4, .22], [-1.4, .22], [-1.8, .34]], lamp: [.7, .88], tail: [.95, 1.3], gz: 1.0, zt: [[1.28, 1.0], [.72, 1.55], [.3, 1.68], [-1.5, 1.7], [-1.7, 1.6], [-1.76, 1.0]], roof: [.45, -1.6], pil: [[9, .9], [-.3, -.4], [-1.42, -9]], gw: [.74, .64], wx: [1.24, -1.22], wr: .29, ty: .68, mir: .95 },
-  // 경차, 해치백
-  { top: [[1.8, .64], [1.55, .84], [.95, .94], [-1.65, .98], [-1.8, .9]], wid: [[1.8, .6], [1.55, .74], [.9, .8], [-1.5, .8], [-1.8, .7]], bot: [[1.8, .34], [1.4, .22], [-1.4, .22], [-1.8, .34]], lamp: [.66, .82], tail: [.8, 1.0], gz: .93, zt: [[1.12, .93], [.35, 1.38], [-.15, 1.48], [-1.15, 1.45], [-1.62, 1.2], [-1.74, .93]], roof: [.2, -1.2], pil: [[9, .84], [-.35, -.44], [-1.2, -9]], gw: [.75, .58], wx: [1.2, -1.2], wr: .285, ty: .68, mir: .75 },
-  // 승합차, 앞코가 있는 모양
-  { top: [[2.57, .78], [2.35, 1.0], [1.5, 1.1], [-2.4, 1.12], [-2.57, 1.02]], wid: [[2.57, .76], [2.25, .92], [1.3, .99], [-2.2, .99], [-2.57, .9]], bot: [[2.57, .36], [2.1, .24], [-2.1, .24], [-2.57, .38]], lamp: [.78, .96], tail: [.88, 1.12], gz: 1.08, zt: [[1.55, 1.08], [.65, 1.6], [.1, 1.74], [-2.0, 1.73], [-2.38, 1.5], [-2.5, 1.08]], roof: [.4, -2.05], pil: [[9, 1.02], [-.05, -.15], [-1.3, -1.4], [-2.12, -9]], gw: [.92, .72], wx: [1.55, -1.54], wr: .345, ty: .85, mir: 1.0 },
-  // 승합차, 앞코가 짧고 높은 모양
-  { top: [[2.62, .8], [2.45, 1.0], [1.95, 1.1], [-2.5, 1.14], [-2.62, 1.05]], wid: [[2.62, .82], [2.4, .94], [1.6, .99], [-2.4, .99], [-2.62, .92]], bot: [[2.62, .36], [2.1, .24], [-2.1, .24], [-2.62, .38]], lamp: [.62, .78], tail: [1.1, 1.5], gz: 1.1, zt: [[2.2, 1.1], [1.3, 1.74], [.75, 1.93], [-2.2, 1.98], [-2.5, 1.85], [-2.58, 1.1]], roof: [.95, -2.35], pil: [[9, 1.5], [.4, .3], [-1.0, -1.1], [-2.3, -9]], gw: [.94, .8], wx: [1.66, -1.6], wr: .35, ty: .85, mir: 1.55 },
-  // 1톤 트럭: 앞은 운전실, 뒤는 적재함
-  { top: [[2.55, .92], [2.48, 1.08], [2.2, 1.14], [.95, 1.16]], wid: [[2.55, .78], [2.4, .85], [2, .87], [.95, .87]], bot: [[2.55, .36], [2.3, .3], [.95, .36]], lamp: [.7, .9], tail: null, gz: 1.12, zt: [[2.46, 1.12], [2.1, 1.74], [1.85, 1.93], [1.1, 1.95], [.98, 1.84], [.96, 1.12]], roof: [1.95, 1.0], pil: [[9, 2.12], [1.18, -9]], gw: [.82, .72], wx: [1.78, -1.3], wr: .31, ty: .74, mir: 2.2, truck: 1 },
-  { ...SEDAN, cap: 1 }];
-for (const V of VEH.slice(0, 7)) { const h = V.wid[2][1], W = V.wid, n = W.length - 1; W[0][1] = lerp(W[0][1], h, .62); W[1][1] = lerp(W[1][1], h, .6); if (!V.truck) { W[n][1] = lerp(W[n][1], h, .5); V.top[V.top.length - 1][1] = Math.max(V.top[V.top.length - 1][1], V.gz - .06); } V.top[0][1] = Math.max(V.top[0][1], V.lamp[1] + .05); V.top[1][1] = Math.max(V.top[1][1], V.top[0][1] + .05); }
-const LONG = [4.8, 4.7, 3.6, 3.6, 5.15, 5.25, 5.1, 4.8, 11], TALL = [1.46, 1.7, 1.7, 1.48, 1.74, 1.98, 1.95, 1.46, 3.1], NV = VEH.length;
-function trafficGeo(k, lo) {
-  const V = VEH[k], out = [new Geo(), new Geo(), new Geo()], NI = lo ? 18 : 44, NJ = lo ? 12 : 26, GI = lo ? 12 : 26, GJ = lo ? 10 : 22;
-  const lp = (T, x) => { for (let i = 1; i < T.length; i++) if (x >= T[i][0]) { const [a, b] = [T[i - 1], T[i]], t = clamp((x - b[0]) / (a[0] - b[0]), 0, 1), s = t * t * (3 - 2 * t); return lerp(b[1], a[1], s); } return T[T.length - 1][1]; };
-  const { top, wid, bot, gz, zt } = V, F = top[0][0], B = top[top.length - 1][0];
-  const skin = (sts, ring, classify) => { const P = sts.map(ring), nr = P[0].length, N = P.map(() => Array.from({ length: nr }, () => [0, 0, 0])); for (let i = 0; i < P.length - 1; i++) for (let j = 0; j < nr - 1; j++) { const a = P[i][j], b = P[i + 1][j], c = P[i][j + 1], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; for (const [p, q] of [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]) for (let k = 0; k < 3; k++) N[p][q][k] += n[k]; }
-    for (let i = 0; i < P.length - 1; i++) for (let j = 0; j < nr - 1; j++) { const Q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], c = [0, 1, 2].map(k => Q.reduce((s, [p, q]) => s + P[p][q][k], 0) / 4), [g, color] = classify(...c), G = out[g], I = Q.map(([p, q]) => { const n = N[p][q], l = Math.hypot(...n) || 1, v = P[p][q]; return G.v(v[0], v[1], v[2], ...color, 0, 0, n[0] / l, n[1] / l, n[2] / l); }); G.i.push(I[0], I[1], I[2], I[0], I[2], I[3]); } };
-  const W1 = [1, 1, 1], gl = [.02, .026, .032], bk = [.015, .015, .016], S = []; for (let i = 0; i <= NI; i++) { const t = i / NI; S.push(lerp(F, B, t - Math.sin(t * TAU) * .085)); }
-  const body = x => { const w = lp(wid, x), z1 = lp(top, x), z0 = lp(bot, x), e = Math.min(1, Math.sqrt(Math.max(0, Math.min(F - x, V.truck ? 1 : x - B)) * 9 + .3)), o = []; for (let j = 0; j <= NJ; j++) { const a = Math.PI * (j / NJ), c = Math.cos(a), s = Math.sin(a), zz = Math.pow(s, .36); o.push([x, Math.sign(c) * Math.pow(Math.abs(c), .25) * w * lerp(.86, 1, e) * (1 - .07 * Math.pow(Math.abs(zz * 2 - 1), 3)), lerp(z0, z1, zz)]); } return o; };
-  const hf = wid[0][1], hb = wid[wid.length - 1][1], hw = wid[2][1], ly = hw * .46, L = V.lamp, R = V.tail, tallTail = R && R[1] - R[0] > .3;
-  const cls = (x, y, z) => { if (z < .36) return [2, bk]; if (x > F - .32 && Math.abs(y) > ly && z > L[0] && z < L[1]) return [2, [.75, .78, .8]]; if (x > F - .14 && Math.abs(y) < ly && z > .42 && z < L[0] + .04) return [2, bk]; if (R && x < B + .2 && z > R[0] && z < R[1] && Math.abs(y) > (tallTail ? hw * .74 : hw * .33)) return [2, [.5, .01, .012]]; if (x < B + .14 && z < .5) return [2, bk]; return [0, W1]; };
-  skin(S, body, cls); for (const x of [F, B]) { const o = body(x), G = out[0], n = x > 0 && x === F ? 1 : -1, I = o.map(v => G.v(...v, ...W1, 0, 0, n, 0, 0)), m = G.v(x, 0, .62, ...W1, 0, 0, n, 0, 0); for (let i = 0; i < I.length - 1; i++) n > 0 ? G.i.push(m, I[i], I[i + 1]) : G.i.push(m, I[i + 1], I[i]); }
-  const GF = zt[0][0], GB = zt[zt.length - 1][0], gs = []; for (let i = 0; i <= GI; i++) gs.push(lerp(GF, GB, i / GI));
-  const lin = (T, x) => { for (let i = 1; i < T.length; i++) if (x >= T[i][0]) { const t = (x - T[i][0]) / (T[i - 1][0] - T[i][0]); return lerp(T[i][1], T[i - 1][1], t); } return T[T.length - 1][1]; }, zr = x => (lin(zt, x - .08) + lin(zt, x) + lin(zt, x + .08)) / 3, H = Math.max(...zt.map(q => q[1])) - gz;
-  skin(gs, x => { const h = Math.max(.01, zr(x) - gz), o = []; for (let j = 0; j <= GJ; j++) { const a = Math.PI * j / GJ, c = Math.cos(a), s = Math.pow(Math.sin(a), .5), z = gz + h * s; o.push([x, Math.sign(c) * Math.pow(Math.abs(c), .4) * lerp(V.gw[0], V.gw[1], (z - gz) / H) * lerp(.92, 1, clamp(h * 3, 0, 1)), z]); } return o; }, (x, y, z) => { const h = zr(x) - gz, f = (z - gz) / Math.max(.05, h), sidey = Math.abs(y) > V.gw[0] * .6; if (f > .88 && x < V.roof[0] && x > V.roof[1]) return [0, W1]; if (sidey && V.pil.some(([a, b]) => x < a && x > b)) return [0, W1]; if (f > .8 && sidey) return [0, W1]; return [1, gl]; });
-  if (V.truck) { const o = [], x = GB + .001; for (let j = 0; j <= GJ; j++) { const a = Math.PI * j / GJ, c = Math.cos(a), h = zr(GB + .1) - gz, s = Math.pow(Math.sin(a), .5); o.push([x, Math.sign(c) * Math.pow(Math.abs(c), .4) * lerp(V.gw[0], V.gw[1], s), gz + h * s]); } const G = out[0], I = o.map(v => G.v(...v, ...W1, 0, 0, -1, 0, 0)), m = G.v(x, 0, gz + .3, ...W1, 0, 0, -1, 0, 0); for (let i = 0; i < I.length - 1; i++) G.i.push(m, I[i + 1], I[i]); }
-  const r = V.wr, y0 = V.ty, bx = (w, h, d, c, x, z, y = 0) => [new THREE.BoxGeometry(w, h, d), c, T3(x, z, y)], cyl = (a, b, w, n, c, x, z, y) => [new THREE.CylinderGeometry(a, b, w, n), c, T3(x, z, y, 1, 1, 1, Math.PI / 2)], E = V.truck ? -2.58 : B, red = [.5, .01, .012];
-  const parts = V.wx.flatMap(x => [y0, -y0].flatMap(y => [...(lo || V.truck ? [] : [cyl(r + .075, r + .075, .28, 22, bk, x, r + .035, y * 1.02)]), cyl(r, r, .3, lo ? 12 : 22, [.02, .02, .021], x, r, y * 1.02), cyl(r * .64, r * .68, .32, lo ? 7 : 12, [.42, .43, .45], x, r, y * 1.02), ...(lo ? [] : [cyl(.07, .07, .33, 8, [.12, .12, .12], x, r, y * 1.02)])]));
-  parts.push(bx(.03, .13, .5, [.85, .85, .83], E - .02, V.truck ? .5 : .6), bx(.03, .12, .5, [.85, .85, .83], F + .01, .46), bx(.05, .1, hw * 1.2, bk, E + .01, .38), bx(.2, .17, .2, bk, V.mir, gz + .1, hw), bx(.2, .17, .2, bk, V.mir, gz + .1, -hw));
-  // 앞: 전조등, 그릴, 아래 흡기구. 뒤: 미등과 트렁크 이음선
-  const lz = (L[0] + L[1]) / 2, lh = L[1] - L[0]; for (const y of [1, -1]) { parts.push(bx(.03, lh + .03, hf * .46, bk, F + .004, lz, y * hf * .7), bx(.04, lh * .55, hf * .4, [.86, .89, .92], F + .008, lz + .01, y * hf * .7), bx(.03, .05, .16, [.8, .8, .76], F + .006, .43, y * hf * .72)); if (R) { const th = R[1] - R[0]; parts.push(tallTail ? bx(.04, th, hb * .2, red, B - .004, (R[0] + R[1]) / 2, y * hb * .84) : bx(.04, th * .72, hb * .5, red, B - .004, (R[0] + R[1]) / 2, y * hb * .68)); } }
-  parts.push(bx(.03, lh * .8, hf * .94, bk, F + .002, lz - .02), bx(.03, .15, hf * 1.25, bk, F + .002, .47)); if (R && !tallTail) parts.push(bx(.03, .025, hb * .9, red, B - .004, (R[0] + R[1]) / 2 + .03)); if (R) parts.push(bx(.02, .012, hb * 1.5, bk, B - .002, R[0] - .06));
-  if (!lo) { const G = out[2], seam = x => { const a = body(x - .007), b = body(x + .007); for (let j = 1; j < NJ; j++) { if (j > NJ * .42 && j < NJ * .58 || a[j][2] < .33) continue; const P = [a[j], b[j], b[j + 1], a[j + 1]].map(v => G.v(v[0], v[1] * 1.004, v[2] + .002, ...bk, 0, 0, 0, Math.sign(v[1]), 0)); G.i.push(P[0], P[1], P[2], P[0], P[2], P[3]); } }; const c = V.pil[1]; (V.truck ? [2.15, 1.12] : [V.pil[0][1], (c[0] + c[1]) / 2, V.pil[V.pil.length - 1][0] + .1]).forEach((x, i, l) => { seam(x); if (i < l.length - 1) for (const y of [1, -1]) parts.push(bx(.17, .03, .03, [.5, .51, .53], l[i + 1] + .16, gz - .14, y * hw * .985)); }); }
-  if (V.truck) for (const y of [-.72, .72]) parts.push(bx(.05, .13, .3, red, -2.59, .62, y)); if (V.truck) parts.push(bx(3.4, .16, .8, bk, -.85, .5), bx(3.3, .05, 1.6, [.16, .16, .15], -.86, .8));
-  if (V.cap) parts.push(bx(.2, .15, .62, [.95, .8, .35], -.35, 1.53));
-  const join = (G, l) => { const k = G.p.length / 3, a = merge(l).attributes; G.p.push(...a.position.array); G.n.push(...a.normal.array); G.c.push(...a.color.array); for (let i = 0; i < a.position.count; i++) G.i.push(k + i); }; join(out[2], parts);
-  if (V.truck) join(out[0], [bx(3.42, .38, .05, W1, -.86, 1.0, .84), bx(3.42, .38, .05, W1, -.86, 1.0, -.84), bx(.05, .38, 1.68, W1, -2.55, 1.0), bx(.05, .8, 1.68, W1, .84, 1.2), bx(3.42, .07, 1.68, W1, -.86, .78)]);
-  return out.map(G => { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(G.p, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(G.n, 3)); b.setAttribute('color', new THREE.Float32BufferAttribute(G.c, 3)); b.setIndex(G.i); return b; });
-}
-const PAL = l => l.map(h => new THREE.Color(h)), CARS = PAL(['#e9eaea', '#e9eaea', '#e4e5e3', '#0c0d0f', '#0c0d0f', '#24272a', '#5d6266', '#5d6266', '#a4a8ab', '#8b9094', '#132a4a', '#1c3557', '#5a1010', '#6f7a72']), KEI = PAL(['#e9eaea', '#e4e5e3', '#a4a8ab', '#24272a', '#d9c9a5', '#7d9db5', '#a33a2c', '#5d6266']), TRUCK = PAL(['#e9eaea', '#e4e5e3', '#2d5c9e', '#2d5c9e', '#a4a8ab']), TAXI = PAL(['#e4e5e3', '#b9bcbe', '#b9bcbe', '#24272a', '#c8702c']);
-const paintOf = (k, q) => { const l = k === 2 || k === 3 ? KEI : k === 6 ? TRUCK : k === 7 ? TAXI : CARS; return l[Math.floor(q * l.length) % l.length]; };
-const kindOf = q => q < .3 ? 0 : q < .56 ? 1 : q < .65 ? 2 : q < .74 ? 3 : q < .82 ? 4 : q < .87 ? 5 : 6;      // 비율은 추정
+/* 다른 차: 국내 차종 열다섯 가지(cars.json, cars.py가 만듦). 반쪽 모양을 거울로 뒤집어 도장(인스턴스 색)과 나머지 두 덩어리로 나눈다.
+   비율의 근거: 국토교통부 자동차 누적등록(2025년 말 2,651만 5천 대: 승용 83.1%, 승합 2.4%, 화물 13.9%, 특수 0.6%, 경형 8.3%),
+   모델별 운행 대수(카이즈유, 2024년: 그랜저 6.0%, 아반떼 5.0%, 쏘나타 4.9%, 싼타페 3.7%, 모닝 3.6%), 포터 5.2%(국토부 2023년 7월), 수입 승용 12.3%(카이즈유, 2024년).
+   비슷한 크기의 다른 모델은 가장 가까운 모양에 더했고, 그 나눔은 추정이다 */
+const KINDW = [10, 11, 9, 3.7, 10, 11.1, 6, 6.3, 2, 4, 2.4, 10, 4.5, 8, 2], NK = 15, TAXIK = 15, BUSK = 16;
+const kindOf = q => { let r = q * 100; for (let k = 0; k < NK; k++) if ((r -= KINDW[k]) < 0) return k; return 0; };
+const ecar = (d, cap) => {
+  const P0 = new Int16Array(bytes(d.p).buffer), N0 = new Int8Array(bytes(d.n).buffer), C0 = bytes(d.c), I0 = new Uint16Array(bytes(d.i).buffer), n = P0.length / 3, m = I0.length, K = d.k * 3, x = cap ? 24 : 0, P = new Float32Array((n * 2 + x) * 3), N = new Float32Array(P.length), C = new Float32Array(P.length), I = new Uint32Array(m * 2 + (cap ? 36 : 0));
+  for (let i = 0; i < n * 3; i++) { const s = i % 3 === 2 ? -1 : 1, j = n * 3 + i; P[i] = P0[i] / 8000; P[j] = P[i] * s; N[i] = N0[i] / 127; N[j] = N[i] * s; C[i] = C[j] = (C0[i] / 255) ** 2; }
+  for (let i = 0; i < K; i += 3) { I[i] = I0[i]; I[i + 1] = I0[i + 1]; I[i + 2] = I0[i + 2]; I[K + i] = I0[i] + n; I[K + i + 1] = I0[i + 2] + n; I[K + i + 2] = I0[i + 1] + n; }
+  for (let i = K; i < m; i += 3) { const o = K + i, q = m + i; I[o] = I0[i]; I[o + 1] = I0[i + 1]; I[o + 2] = I0[i + 2]; I[q] = I0[i] + n; I[q + 1] = I0[i + 2] + n; I[q + 2] = I0[i + 1] + n; }
+  if (cap) { const b = new THREE.BoxGeometry(.2, .15, .62).translate(-.12, 1.5, 0), A = b.attributes, o = n * 2; P.set(A.position.array, o * 3); N.set(A.normal.array, o * 3); for (let i = 0; i < 24; i++) C.set([.95, .78, .30], (o + i) * 3); for (let i = 0; i < 36; i++) I[m * 2 + i] = b.index.array[i] + o; }
+  const at = (a, s) => new THREE.BufferAttribute(a, s), A = { position: at(P, 3), normal: at(N, 3), color: at(C, 3) }; return [I.subarray(0, K * 2), I.subarray(K * 2)].map(q => { const g = new THREE.BufferGeometry(); for (const k in A) g.setAttribute(k, A[k]); g.setIndex(at(q, 1)); return g; });
+};
+const carGeos = lo => { const l = CARS15.map(c => ecar(lo ? c.lo : c.hi)); if (!lo || MOBILE) l.push(ecar(MOBILE ? CARS15[1].lo : CARS15[1].hi, 1)); return l.flat(); };
+// 창은 매끈하게, 타이어와 검은 부품은 거칠게: 색으로 가른다
+const etcMat = () => { const m = std({ roughness: .6, metalness: .25, envMapIntensity: 1.1, side: THREE.DoubleSide }); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(vColor.b>vColor.r*1.35&&vColor.r<.06)roughnessFactor=.05;else if(max(vColor.r,vColor.b)>.3)roughnessFactor=.28;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif(vColor.r>.4&&vColor.g<.1)totalEmissiveRadiance+=vec3(.22,.004,.003);if(vColor.r>.88)totalEmissiveRadiance+=vec3(.55);'); }; return m; };
+// 길 위의 차 30대: 시내버스 2, 택시 2(추정), 나머지 26대는 위 비율대로
+const AIK = (() => { const q = KINDW.map(w => w * .26), n = q.map(Math.floor); let r = 26 - n.reduce((a, b) => a + b, 0); q.map((v, k) => [v - n[k], k]).sort((a, b) => b[0] - a[0]).slice(0, r).forEach(([, k]) => n[k]++); const l = [BUSK, TAXIK, BUSK, TAXIK]; n.forEach((c, k) => { while (c--) l.push(k); }); return l.map((k, i) => [Math.sin(i * 127.1 + 3) * 43758.5 % 1, k]).sort((a, b) => a[0] - b[0]).map(v => v[1]); })(), AIN = Array(17).fill(0);
+// 색 비율: 액솔타 2024년 한국(흰 33, 회색 26, 검정 14, 파랑 10, 빨강 5, 초록 4, 은색 3, 나머지 5%). 새 차 기준이다. 트럭과 택시 색은 추정
+const PAL = l => l.flatMap(([h, n]) => Array(n).fill(new THREE.Color(h))), CARS = PAL([['#eef0f0', 20], ['#e6e6e1', 13], ['#4d5257', 14], ['#6b7075', 12], ['#0b0c0e', 14], ['#1b3357', 6], ['#3f6286', 4], ['#7a1518', 5], ['#3d4a40', 4], ['#b4b8bb', 3], ['#b9ab93', 3], ['#5b4636', 2]]), TRUCK = PAL([['#e9eaea', 6], ['#2d5c9e', 3], ['#a4a8ab', 1]]), TAXI = window.REGION === 'seoul' ? PAL([['#c8702c', 4], ['#b9bcbe', 3], ['#e4e5e3', 2], ['#16181b', 1]]) : PAL([['#b9bcbe', 4], ['#e4e5e3', 4], ['#16181b', 2]]);
+const paintOf = (k, q) => { const l = k === 11 || k === 12 ? TRUCK : k === TAXIK ? TAXI : CARS; return l[Math.floor(q * l.length) % l.length]; };
 /* 길가와 단지에 세워 둔 차. 자리는 추정이며, 건물, 담장, 다른 길과 겹치지 않는 곳에만 둔다 */
-const parkHash = new Map(); let parkMesh = [], parkAt = [1e9, 0]; const PN = MOBILE ? 20 : 44, PR = MOBILE ? 110 : 190;
+const parkHash = new Map(); let parkMesh = [], parkAt = [1e9, 0]; const PN = MOBILE ? 12 : 26, PR = MOBILE ? 110 : 190;
 const farWall = (x, y, z, d) => { for (const s of wallHash.get(key(x, y)) || []) { if (z > s[5] || z + 2 < s[4]) continue; const dx = s[2] - s[0], dy = s[3] - s[1], t = clamp(((x - s[0]) * dx + (y - s[1]) * dy) / (dx * dx + dy * dy + 1e-9), 0, 1); if (Math.hypot(x - s[0] - t * dx, y - s[1] - t * dy) < d) return false; } return true; };
 const aptOf = b => b[1] === 0 && b[3] >= 5;
 function parkIn(t, x, y, z, a, p, q) {
-  const k = kindOf(rand(q)), L = LONG[k] / 2, o = { x, y, z, a, p, k, c: paintOf(k, rand(q + 1)), t }, cx = Math.cos(a), cy = Math.sin(a); for (const f of [L - .9, 0, .9 - L]) if (!farWall(x + cx * f, y + cy * f, z, 1.15)) return; push(parkHash, key(x, y), o); t.kp.add(key(x, y));
+  const k = kindOf(rand(q)), L = CARS15[k].l / 2, o = { x, y, z, a, p, k, c: paintOf(k, rand(q + 1)), t }, cx = Math.cos(a), cy = Math.sin(a); for (const f of [L - .9, 0, .9 - L]) if (!farWall(x + cx * f, y + cy * f, z, 1.15)) return; push(parkHash, key(x, y), o); t.kp.add(key(x, y));
   const P = [[L, .9], [L, -.9], [-L, -.9], [-L, .9]].map(([u, v]) => [x + cx * u - cy * v, y + cy * u + cx * v]); P.forEach((u, i) => { const v = P[(i + 1) % 4], s = [u[0], u[1], v[0], v[1], z - .4, z + 1.3]; s.x = false; wallIn(s, t); });
 }
 function* parkOf(t) {
@@ -767,15 +741,15 @@ function* parkOf(t) {
     for (let s = 2; s < m - 2; s += 2.65) { const q = r[0] + s * 3.3; if (rand(q) > .78) continue; const x = r[k] + dx * s + dy * sg * 9.5, y = r[k + 1] + dy * s - dx * sg * 9.5, z = terr(x, y); if (Math.abs(z - b[4]) > 1.2 || Math.abs(terr(x + dy * 3, y - dx * 3) - z) > .3 || Math.abs(terr(x + dx * 3, y + dy * 3) - z) > .3 || inRoad(x, y, z, null) || inRoad(x + dy * 2, y - dx * 2, z, null) || inRoad(x - dy * 2, y + dx * 2, z, null) || !farWall(x, y, z, 1.3)) continue; parkIn(t, x, y, z + .02, Math.atan2(-dx * sg, dy * sg) + (rand(q + 2) < .5 ? Math.PI : 0), 0, q); } yield; }
 }
 function nearCars() {
-  const x = car.x, y = car.y; if (Math.hypot(x - parkAt[0], y - parkAt[1]) < 8) return; parkAt = [x, y]; const l = [], r = Math.ceil(PR / CELL), n = Array(7).fill(0), ox = Math.round(x), oy = Math.round(y); for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (const o of parkHash.get(key(x + i * CELL, y + j * CELL)) || []) { const d = Math.hypot(o.x - x, o.y - y); if (d < PR) l.push([d, o]); }
-  l.sort((a, b) => a[0] - b[0]); for (const [, o] of l) { const k = o.k; if (n[k] >= PN) continue; eA.set(0, o.a, o.p, 'YZX'); mA.compose(vA.set(o.x - ox, o.z, oy - o.y), qA.setFromEuler(eA), one); const m = mA; for (let i = 0; i < 3; i++) parkMesh[k * 3 + i].setMatrixAt(n[k], m); parkMesh[k * 3].setColorAt(n[k]++, o.c); }
-  parkMesh.forEach((m, i) => { m.count = n[i / 3 | 0]; m.visible = m.count > 0; m.position.set(ox, 0, -oy); m.updateMatrix(); m.updateMatrixWorld(true); m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
+  const x = car.x, y = car.y; if (Math.hypot(x - parkAt[0], y - parkAt[1]) < 8) return; parkAt = [x, y]; const l = [], r = Math.ceil(PR / CELL), n = Array(NK).fill(0), ox = Math.round(x), oy = Math.round(y); for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (const o of parkHash.get(key(x + i * CELL, y + j * CELL)) || []) { const d = Math.hypot(o.x - x, o.y - y); if (d < PR) l.push([d, o]); }
+  l.sort((a, b) => a[0] - b[0]); for (const [, o] of l) { const k = o.k; if (n[k] >= PN) continue; eA.set(0, o.a, o.p, 'YZX'); mA.compose(vA.set(o.x - ox, o.z, oy - o.y), qA.setFromEuler(eA), one); const m = mA; for (let i = 0; i < 2; i++) parkMesh[k * 2 + i].setMatrixAt(n[k], m); parkMesh[k * 2].setColorAt(n[k]++, o.c); }
+  parkMesh.forEach((m, i) => { m.count = n[i >> 1]; m.visible = m.count > 0; m.position.set(ox, 0, -oy); m.updateMatrix(); m.updateMatrixWorld(true); m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
 }
 let wheels = [], tailMat, spin = 0;
 function playerCar() {
-  const g = new THREE.Group(), paint = new THREE.MeshPhysicalMaterial({ color: '#060607', metalness: .3, roughness: .3, clearcoat: 1, clearcoatRoughness: .04, envMapIntensity: 1.15, side: THREE.DoubleSide }), M = { paint, glass: std({ roughness: .04, metalness: .6, envMapIntensity: 1.3, side: THREE.DoubleSide }), trim: std({ roughness: .42, metalness: .35, side: THREE.DoubleSide }), lamp: std({ roughness: .25, emissive: '#ffffff', emissiveIntensity: .35, side: THREE.DoubleSide }) }; M.wheel = M.trim; tailMat = M.lamp;
+  const g = new THREE.Group(), paint = new THREE.MeshPhysicalMaterial({ color: '#060607', metalness: .3, roughness: .3, clearcoat: 1, clearcoatRoughness: .04, envMapIntensity: 1.15, side: THREE.DoubleSide }), M = { paint, glass: std({ roughness: .04, metalness: .6, envMapIntensity: 1.3, side: THREE.DoubleSide }), trim: std({ roughness: .42, metalness: .35, side: THREE.DoubleSide }), lamp: std({ roughness: .25, emissive: '#ffffff', emissiveIntensity: .35, side: THREE.DoubleSide }) }; M.matte = std({ roughness: .78, metalness: .1, envMapIntensity: .8, side: THREE.DoubleSide }); M.wheel = std({ roughness: .5, metalness: .35, side: THREE.DoubleSide }); M.win = std({ shadowSide: THREE.DoubleSide, roughness: .03, metalness: .2, envMapIntensity: 1.5, transparent: true, opacity: .5, depthWrite: false, side: THREE.FrontSide }); M.glass.roughness = .06; paint.color.set('#08090b'); paint.envMapIntensity = 1.5; tailMat = M.lamp;
   M.lamp.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance*=vColor;'); };
-  for (const [k, d] of CARD) { const P = new Int16Array(bytes(d.p).buffer), N = new Int8Array(bytes(d.n).buffer), C = bytes(d.c), b = new THREE.BufferGeometry(), I = d.w ? new Uint32Array(bytes(d.i).buffer) : new Uint16Array(bytes(d.i).buffer); b.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(P, v => v / 8000), 3)); b.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(N, v => v / 127), 3)); b.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(C, v => (v / 255) ** 2), 3)); b.setIndex(new THREE.BufferAttribute(I, 1)); const m = new THREE.Mesh(b, M[k]); m.castShadow = true; m.receiveShadow = k !== 'glass'; if (d.at) { m.position.set(...d.at); m.rotation.order = 'YXZ'; m.userData.f = d.at[0] > 0; wheels.push(m); } g.add(m); }
+  for (const [k, d] of CARD) { const P = new Int16Array(bytes(d.p).buffer), N = new Int8Array(bytes(d.n).buffer), C = bytes(d.c), b = new THREE.BufferGeometry(), I = d.w ? new Uint32Array(bytes(d.i).buffer) : new Uint16Array(bytes(d.i).buffer); b.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(P, v => v / 8000), 3)); b.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(N, v => v / 127), 3)); b.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(C, v => (v / 255) ** 2), 3)); b.setIndex(new THREE.BufferAttribute(I, 1)); const m = new THREE.Mesh(b, M[k]); m.castShadow = true; m.receiveShadow = k !== 'glass' && k !== 'win'; if (k === 'win') m.renderOrder = 5; if (d.at) { m.position.set(...d.at); m.rotation.order = 'YXZ'; m.userData.f = d.at[0] > 0; wheels.push(m); } g.add(m); }
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -20, map: tex(128, 64, (c, w, h) => { const d = c.createImageData(w, h); for (let i = 0; i < w * h; i++) { const x = Math.abs((i % w + .5) / w * 2 - 1), y = Math.abs((Math.floor(i / w) + .5) / h * 2 - 1); d.data[i * 4 + 3] = 215 * (1 - smooth(.62, 1, x)) * (1 - smooth(.45, 1, y)); } c.putImageData(d, 0, 0); }) })); sh.rotation.x = -Math.PI / 2; sh.position.set(-.06, .05, 0); g.add(sh); return g;
 }
 const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
@@ -827,8 +801,8 @@ function checkSignal() {
 }
 
 /* 다른 차 */
-const NAI = 30, AIK = [0, 1, 6, 0, 8, 3, 1, 4, 0, 1, 7, 2, 0, 8, 5, 1, 0, 7, 3, 1, 6, 0, 8, 1, 4, 2, 0, 1, 7, 0], AIN = Array(9).fill(0), PAINT = ['#c9cac6', '#0c0d0f', '#5d6266', '#a4a8ab', '#132a4a', '#5a1010', '#24272a', '#bdbdb8'].map(h => new THREE.Color(h));
-const isBus = i => AIK[i] === 8, half = c => c.bus ? 5.6 : 2.4;      // 아홉 대 가운데 한 대꼴로 시내버스
+const NAI = 30, PAINT = ['#c9cac6', '#0c0d0f', '#5d6266', '#a4a8ab', '#132a4a', '#5a1010', '#24272a', '#bdbdb8'].map(h => new THREE.Color(h));
+const isBus = i => AIK[i] === BUSK, half = c => c.bus ? 5.6 : 2.4;      // 아홉 대 가운데 한 대꼴로 시내버스
 const BUSBLUE = new THREE.Color('#1673c8');
 const outs = (e, d) => (nodes.get(d > 0 ? e.b : e.a) || []).filter(q => !(q.e === e) && !(q.d < 0 && q.e.one) && q.e.c <= 6);
 function spawn(c, r0 = 130) { c.on = false; for (let k = 0; k < 40 && nearR.length; k++) { const e = nearR[Math.floor(Math.random() * nearR.length)]; if (e.t.dead || c.bus && (e.link || e.c > 4 || e.L < 30)) continue; const s = Math.random() * e.L, d = e.one || Math.random() < .5 ? 1 : -1, p = at(e, s, d), q = Math.hypot(p.x - car.x, p.y - car.y); if (q < r0 || q > 520 || ai.some(o => o !== c && o.on && o.e === e && Math.abs(o.s - s) < 8 + half(c) + half(o) - 4.8 + 4)) continue; Object.assign(c, { e, s, d, v: 6, lane: Math.random(), x: p.x, y: p.y, z: p.z, a: p.a, next: null, stuck: 0, on: true }); return; } }
@@ -852,7 +826,7 @@ const mA = new THREE.Matrix4(), eA = new THREE.Euler(0, 0, 0, 'YZX'), qA = new T
 function drawCars() {
   carMesh.position.set(car.x, car.z, -car.y); carMesh.rotation.set(car.roll, car.a, car.pitch, 'YZX');
   spin -= car.v / .356 / 60; for (const w of wheels) w.rotation.set(0, w.userData.f ? car.st : 0, spin % TAU); tailMat.emissiveIntensity = keys.down || keys.brake ? 2.2 : .35; const ox = Math.round(car.x), oy = Math.round(car.y);
-  ai.forEach((c, i) => { if (c.on) { eA.set(0, c.a, Math.atan2(c.gz || 0, 1), 'YZX'); mA.compose(vA.set(c.x - ox, c.z, oy - c.y), qA.setFromEuler(eA), one); } for (let k = 0; k < 3; k++) aiMesh[c.k * 3 + k].setMatrixAt(c.i, c.on ? mA : zero); }); for (const m of aiMesh) { m.position.set(ox, 0, -oy); m.instanceMatrix.needsUpdate = true; }
+  ai.forEach((c, i) => { if (c.on) { eA.set(0, c.a, Math.atan2(c.gz || 0, 1), 'YZX'); mA.compose(vA.set(c.x - ox, c.z, oy - c.y), qA.setFromEuler(eA), one); } for (let k = 0; k < (c.bus ? 3 : 2); k++) aiMesh[c.k * 2 + k].setMatrixAt(c.i, c.on ? mA : zero); }); for (const m of aiMesh) { m.position.set(ox, 0, -oy); m.instanceMatrix.needsUpdate = true; }
 }
 
 /* ---------- 길 안내: 대구 전체 큰길 그래프에 둘레의 작은 길을 더해 찾는다 ---------- */
@@ -1023,11 +997,11 @@ async function start() {
   for (const d of C.dest) destL.push({ txt: d[0], bg: '#00643c', x: d[2], y: d[3], z: farH(d[2], d[3]) + 16, s: null, dest: 1 });
   carMesh = playerCar(); scene.add(carMesh);
   aiMat = [new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .36, metalness: .3, clearcoat: 1, clearcoatRoughness: .06, side: THREE.DoubleSide }), std({ roughness: .05, metalness: .55, envMapIntensity: 1.2, side: THREE.DoubleSide }), std({ roughness: .4, metalness: .25, side: THREE.DoubleSide })];
-  aiMesh = [...VEH.flatMap((_, k) => trafficGeo(k)), ...busGeo({ merge, col })].map((g, i) => { const m = new THREE.InstancedMesh(g, aiMat[i % 3], AIK.filter(k => k === (i / 3 | 0)).length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; });
+  const ETC = etcMat(); aiMesh = [...carGeos(MOBILE), ...busGeo({ merge, col })].map((g, i) => { const m = new THREE.InstancedMesh(g, i < 32 ? [aiMat[0], ETC][i & 1] : aiMat[i - 32], Math.max(1, AIK.filter(k => k === Math.min(BUSK, i >> 1)).length)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; });
   try { for (const n of JSON.parse(localStorage.getItem(KEY) || '[]')) { const i = C.dest.findIndex(d => d[0] === n); if (i >= 0) stamps.add(i); } } catch { }
   OX = C.start[0]; OY = C.start[1]; cables(); OX = OY = 0;
-  parkMesh = [0, 1, 2, 3, 4, 5, 6].flatMap(k => trafficGeo(k, true)).map((g, i) => { const m = new THREE.InstancedMesh(g, aiMat[i % 3], PN); m.count = 0; m.castShadow = i % 3 === 0; m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; scene.add(m); return m; });
-  for (let i = 0; i < NAI; i++) { const k = AIK[i], n = AIN[k]++; ai.push({ on: false, bus: isBus(i), k, i: n }); aiMesh[k * 3].setColorAt(n, k === 8 ? BUSBLUE : paintOf(k, rand(i + 5))); }
+  parkMesh = carGeos(true).slice(0, NK * 2).map((g, i) => { const m = new THREE.InstancedMesh(g, i & 1 ? ETC : aiMat[0], PN); m.count = 0; m.castShadow = !(i & 1); m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; scene.add(m); return m; });
+  for (let i = 0; i < NAI; i++) { const k = AIK[i], n = AIN[k]++; ai.push({ on: false, bus: isBus(i), k, i: n }); aiMesh[k * 2].setColorAt(n, k === BUSK ? BUSBLUE : paintOf(k, rand(i + 5))); }
   for (const [a, b] of FACTS_()) { const r = ui.facts.insertRow(); r.insertCell().textContent = a; r.insertCell().textContent = b; } bind(); bindBig(); resize();
   const [SX, SY, SN] = C.start; Object.assign(car, { x: SX, y: SY, z: farH(SX, SY) }); const bar = ui.load.querySelector('i'), sp = ui.load.querySelector('span'); sp.textContent = SN + ' 도로와 건물을 세우는 중';
   for (let n = 0; ; n++) { T += .3; want(); pump(40); let a = 0, b = 0; for (const t of tiles.values()) if (t.d0 < 420) { b++; a += t.nearOk ? 1 : t.lowOk ? .5 : t.ok ? .3 : 0; } bar.style.width = (b ? a / b * 100 : 0) + '%'; if (b && near2(car.x, car.y, 420)) break; await new Promise(r => setTimeout(r, 4)); }

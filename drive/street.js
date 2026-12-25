@@ -3,7 +3,7 @@ import * as THREE from 'three';
 export const inTown = (x, y) => window.BM && x > -760 && x < 160 && y > -480 && y < 620;                       // 이시아폴리스: 전선이 땅에 묻힌 새 동네
 export const parkEdge = e => e.c === 6 && e.w >= 10.5 && inTown(e.p[0], e.p[1]) ? 2.2 : 0;         // 양쪽 갓길 주차 폭
 export const laneMid = e => (e.w / 2 - parkEdge(e)) / 2;
-export function street({ Geo, tex, std, col, rand, R, at, terr, aiGeo, aiMat, paint, addWall, scene, MOBILE }) {
+export function street({ Geo, tex, std, col, rand, R, at, terr, park, addWall, scene, MOBILE }) {
   const D = THREE.DoubleSide, G = {}, put = (m, c = '#ffffff') => { const g = G[m] ||= new Geo(); g.w = col(c); return g; };
   const quad = (m, P, c, up = .07) => { const g = put(m, c); g.q(...P.map(([x, y]) => g.v(x, y, terr(x, y) + up, ...g.w, x / 6, y / 6))); };
   const drape = (m, x0, y0, x1, y1, c, up = .07) => { const nx = Math.ceil((x1 - x0) / 6), ny = Math.ceil((y1 - y0) / 6), X = i => x0 + (x1 - x0) * i / nx, Y = j => y0 + (y1 - y0) * j / ny; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) quad(m, [[X(i), Y(j)], [X(i + 1), Y(j)], [X(i + 1), Y(j + 1)], [X(i), Y(j + 1)]], c, up); };
@@ -50,7 +50,7 @@ export function street({ Geo, tex, std, col, rand, R, at, terr, aiGeo, aiMat, pa
   shop([[15.5, -140], [-40.9, -138.5], [-42.4, -199.5], [-33.9, -206.9], [16.8, -206.8]], 27.9, 10, '#a9a69e', '#cfc9bc', [[-37, -9, -140.6, -1], [-37, -12, -155, -1], [-32, 12, -205.5, 1], [-32, 12, -190, -1]], [[0, -166, 13, 15, 5.5, '#c9cdc6'], [0, -166, 13.1, 13, .5, '#5c6a70'], [5, -176, 5, 5, 7, '#bdb8ac'], [12.5, -161, 5, 24, 3.4, '#4f8f7c']], -1);
   const all = [...pk, ...cars.map(c => c.length > 3 ? c : [...c, terr(c[0], c[1]) + .08])].filter((_, i) => !MOBILE || i % 3), m4 = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
   const cell = new Map(); for (const c of all) { const k = Math.floor(c[0] / 130) + ',' + Math.floor(c[1] / 130); cell.has(k) ? cell.get(k).push(c) : cell.set(k, [c]); }
-  for (const l of cell.values()) aiGeo.forEach((g, k) => { const L = l.filter((c, i) => (k > 2) === (i % 4 === 0)); if (!L.length) return; const m = new THREE.InstancedMesh(g, aiMat[k % 3], L.length); L.forEach((c, i) => { m.setMatrixAt(i, m4.compose(new THREE.Vector3(c[0], c[3], -c[1]), q.setFromAxisAngle(up, c[2]), one)); if (k % 3 === 0) m.setColorAt(i, paint[Math.floor(rand(c[0] * 7 + c[1]) * paint.length)]); }); m.castShadow = !MOBILE; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); });
+  for (const c of all) park(c[0], c[1], c[3], c[2]);
   for (const c of all) { const C = Math.cos(c[2]), S = Math.sin(c[2]), P = [[-2.2, -.85], [2.2, -.85], [2.2, .85], [-2.2, .85]].map(([a, b]) => [c[0] + a * C - b * S, c[1] + a * S + b * C]); P.forEach((A, i) => addWall([...A, ...P[(i + 1) % 4], c[3] - .5, c[3] + 1.4])); }
 
   const line = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
