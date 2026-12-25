@@ -127,7 +127,7 @@ function* lowJob(t) {
   const out = CUR.out = t.low; yield* terrainOf(t); yield* asphaltOf(t); yield* lowBuild(t); if (t.dead) return; show(out); if (t.lowB && t.near) t.lowB.visible = false; t.lowOk = true; lowDirty = true;
 }
 function* nearJob(t) {
-  const out = CUR.out = t.near = []; yield* roadsOf(t); yield* buildingsOf(t); for (const [x, y, R, k] of ROTARY) if (x >= t.x0 && x < t.x0 + TS && y >= t.y0 && y < t.y0 + TS) rotary(x, y, R, t, k); for (const c of NET) if (c.x >= t.x0 && c.x < t.x0 + TS && c.y >= t.y0 && c.y < t.y0 + TS) golf(c); yield* parkOf(t); parkAt[0] = 1e9; yield* treesOf(t); yield* polesOf(t); yield* thingsOf(t); mapOf(t); if (t.dead || t.near !== out) return;
+  const out = CUR.out = t.near = []; yield* roadsOf(t); yield* buildingsOf(t); for (const [x, y, R, k] of ROTARY) if (x >= t.x0 && x < t.x0 + TS && y >= t.y0 && y < t.y0 + TS) rotary(x, y, R, t, k); for (const c of NET) if (c.x >= t.x0 && c.x < t.x0 + TS && c.y >= t.y0 && c.y < t.y0 + TS) golf(c); for (const o of OVERP) if (o.a[0] >= t.x0 && o.a[0] < t.x0 + TS && o.a[1] >= t.y0 && o.a[1] < t.y0 + TS) overpass(o); yield* parkOf(t); parkAt[0] = 1e9; yield* treesOf(t); yield* polesOf(t); yield* thingsOf(t); mapOf(t); if (t.dead || t.near !== out) return;
   show(out); if (t.lowB) t.lowB.visible = false; t.nearOk = true;
 }
 
@@ -504,6 +504,15 @@ function golf(c) {
   for (const L of [c.back, c.front]) for (let i = 0; i < L.length; i++) { truss(G(L[i]), T(L[i])); if (i) { truss(T(L[i - 1]), T(L[i])); net(G(L[i - 1]), G(L[i]), T(L[i]), T(L[i - 1])); } }
   c.back.forEach((p, i) => { truss(T(p), T(c.front[i])); if (i) net(T(c.back[i - 1]), T(p), T(c.front[i]), T(c.front[i - 1])); }); const e = c.back.length - 1; net(G(c.back[e]), G(c.front[e]), T(c.front[e]), T(c.back[e]));
   g.mesh(std({ side: THREE.DoubleSide, roughness: .6 }), { cast: true, recv: false }); n.mesh(std({ side: THREE.DoubleSide, transparent: true, opacity: .5, roughness: 1, envMapIntensity: 0, depthWrite: false }), { recv: false });
+}
+/* 육교: 자리는 브이월드 항공사진에서 보고 잼. [다리 양 끝, 양쪽 계단이 내려가는 끝, 난간 색]. 높이와 모양은 추정 */
+const OVERP = window.REGION === 'yeosu' ? [{ a: [34519.6, -38973.6], b: [34544.2, -38998.5], s: [[34531.5, -38957.5], [34560.5, -39018.5]], c: [.05, .16, .13] }, { a: [37738.1, -41365.8], b: [37755.9, -41386.1], s: [[37748.5, -41354], [37744, -41397]], c: [.20, .23, .25] }] : [];
+function overpass(o) {
+  const g = new Geo(), G = [.34, .36, .36], F = [.20, .19, .18], [ax, ay] = o.a, [bx, by] = o.b; let top = -1e9; for (let i = 0; i <= 12; i++) { const x = lerp(ax, bx, i / 12), y = lerp(ay, by, i / 12), z = terr(x, y); top = Math.max(top, z, roadAt(x, y, z, 0) ? hit.z : z); } top += 5.4;
+  const slab = (p, q, z0, z1, w, th, c) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = -(q[1] - p[1]) / l, ny = (q[0] - p[0]) / l, K = [[p, z0, -1], [q, z1, -1], [q, z1, 1], [p, z0, 1]], V = (k, d, n) => g.v(k[0][0] + nx * k[2] * w, k[0][1] + ny * k[2] * w, k[1] + d, ...c, 0, 0, ...n); g.q(...K.map(k => V(k, 0, [0, 0, 1]))); g.q(...[...K].reverse().map(k => V(k, -th, [0, 0, -1]))); for (const [i, j, s] of [[0, 1, -1], [2, 3, 1]]) g.q(V(K[i], -th, [nx * s, ny * s, 0]), V(K[j], -th, [nx * s, ny * s, 0]), V(K[j], 0, [nx * s, ny * s, 0]), V(K[i], 0, [nx * s, ny * s, 0])); };
+  const run = (p, q, z0, z1) => { slab(p, q, z0, z1, 1.6, .55, G); slab(p, q, z0 + .03, z1 + .03, 1.4, .05, F); const l = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = -(q[1] - p[1]) / l * 1.55, ny = (q[0] - p[0]) / l * 1.55, n = Math.max(2, Math.round(l / 1.6)); for (const e of [-1, 1]) { const P = [p[0] + nx * e, p[1] + ny * e], Q = [q[0] + nx * e, q[1] + ny * e]; slab(P, Q, z0 + 1.2, z1 + 1.2, .05, .1, o.c); slab(P, Q, z0 + .65, z1 + .65, .03, .06, o.c); for (let i = 0; i <= n; i++) { const t = i / n, x = lerp(P[0], Q[0], t), y = lerp(P[1], Q[1], t), z = lerp(z0, z1, t); slab([x - .04, y], [x + .04, y], z + 1.2, z + 1.2, .04, 1.2, o.c); } } };
+  const pier = (x, y, h) => { const z = terr(x, y); slab([x - .35, y], [x + .35, y], h, h, .35, h - z + .5, [.40, .40, .38]); }; run(o.a, o.b, top, top); for (const [k, s] of [[o.a, o.s[0]], [o.b, o.s[1]]]) { pier(k[0], k[1], top - .5); run(k, s, top, terr(...s) + .1); pier(lerp(k[0], s[0], .5), lerp(k[1], s[1], .5), (top + terr(...s)) / 2 - .5); }
+  g.mesh(std({ side: THREE.DoubleSide, roughness: .7 }), { cast: true });
 }
 let BK; function buildKit() {
   const TINT = { apt: ['#fffaf0', '#f3ead9', '#eef0ee', '#fff6e6'], office: ['#e9e9e6', '#c9cccd', '#ddd3c2', '#b4babd', '#a79c90', '#d2cfc8'], villa: ['#d9cdbd', '#b98468', '#e0dacd', '#c9c9c5', '#a5654e', '#cbbba6', '#b4b5b3', '#dcdcd8'], house: ['#fff8ea', '#efe3cd', '#e3e6e4', '#f2dcc2'], panel: ['#dfe6ea', '#a9bccb', '#e6e2d8', '#b6c6b2', '#8d9aa6'], shop: ['#ffffff'], strip: ['#fff6e4', '#d9cbb8', '#c4b2a0', '#eeeeea', '#b8a698', '#d6dadc'], tsg: ['#fff8ea', '#e2d3bd', '#cdb9a4', '#f0f0ee'], ht: ['#ffffff', '#efe4d2', '#e0d6cc', '#d8dee2'], cw: ['#ffffff', '#dfe8ee'] };
