@@ -16,7 +16,7 @@ const TX = {}, IMG = ['apt', 'gable', 'office', 'villa', 'house', 'panel', 'shop
 /* ---------- 데이터 ---------- */
 // 그림 한 장이 늦거나 실패해도 멈추지 않는다: 두 번 시도하고, 안 되면 단색으로 대신한다
 async function image(n) {
-  for (let i = 0; i < 2; i++) try { return await Promise.race([new THREE.TextureLoader().loadAsync('img/' + n + '.webp?v=87d06652'), new Promise((_, no) => setTimeout(no, 15000))]); } catch { }
+  for (let i = 0; i < 2; i++) try { return await Promise.race([new THREE.TextureLoader().loadAsync('img/' + n + '.webp?v=5424a52b'), new Promise((_, no) => setTimeout(no, 15000))]); } catch { }
   const c = document.createElement('canvas'); c.width = c.height = 4; const g = c.getContext('2d'); g.fillStyle = n.endsWith('_n') ? '#8080ff' : n.endsWith('_m') ? '#ffd000' : '#b8b4aa'; g.fillRect(0, 0, 4, 4); return new THREE.CanvasTexture(c);
 }
 async function load() {
