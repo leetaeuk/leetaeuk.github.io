@@ -42,7 +42,7 @@ const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const SEAR = window.REGION !== 'daegu', DIR = SEAR ? window.REGION + '/' : 'city/';      // 지역마다 자료 폴더만 다르다
 let C, G, W, CARD, OX = 0, OY = 0, CUR = null;            // 대구 전체 자료, 길찾기 그래프, 지금 만드는 칸의 원점과 물체 목록
 async function load() {
-  const files = [[DIR + 'city.json', { yeosu: 604e3, busan: 1200e3 }[window.REGION] || 1610e3], ['car.json', 1008e3]], total = files.reduce((s, f) => s + f[1], 0); let got = 0;
+  const files = [[DIR + 'city.json', { yeosu: 604e3, busan: 1862e3, seoul: 3000e3 }[window.REGION] || 1610e3], ['car.json', 1008e3]], total = files.reduce((s, f) => s + f[1], 0); let got = 0;
   const texs = Promise.all(IMG.map(async n => { TX[n] = await image(n); }));
   const data = await Promise.all(files.map(async ([f]) => {
     const r = await fetch(f); if (!r.ok) throw Error(f + ' ' + r.status); if (!r.body) return r.json(); const rd = r.body.getReader(), parts = [];
@@ -770,7 +770,20 @@ function hud() {
   set('s', near ? near.now + (near.s.ok ? 1 : 0) : '', v => { ui.light.hidden = !v; if (v) { ui.light.firstElementChild.style.background = { R: '#ff3b30', Y: '#ffc400', G: '#19d27a', L: '#19d27a' }[v[0]]; ui.light.lastElementChild.textContent = { R: '정지', Y: '황색, 정지 준비', G: '직진', L: '좌회전' }[v[0]] + (v[1] === '1' ? '' : ' (추정 신호등)'); } });
 }
 const KEY = 'drive-' + window.REGION; function save() { try { localStorage.setItem(KEY, JSON.stringify([...stamps].map(i => C.dest[i][0]))); } catch { } }
-function drawDest() { ui.cnt.textContent = `스탬프 ${stamps.size}/${W.dest.length}`; ui.dest.replaceChildren(...W.dest.map((d, i) => { const l = document.createElement('li'), b = document.createElement('button'), s = document.createElement('small'), m = document.createElement('em'); b.append(d[0], s, m); s.textContent = d[1]; m.textContent = stamps.has(i) ? '스탬프 완료' : goal?.i === i ? '안내 중' : ''; b.dataset.i = i; if (goal?.i === i) b.className = 'sel'; l.append(b); return l; })); }
+// 여행지 목록: 종류 단추로 고르고, 차에서 가까운 차례로 보여 준다
+let kind = ''; const km = d => { const m = Math.hypot(d[6] - car.x, d[7] - car.y); return m < 950 ? Math.max(50, Math.round(m / 50) * 50) + 'm' : (m / 1000).toFixed(m < 9950 ? 1 : 0) + 'km'; };
+$('#kinds').on('click', 'button', function () {
+  const k = this.dataset.k; if (k !== '?') { kind = k; return drawDest(); }
+  const l = C.dest.map((d, i) => i).filter(i => inKind(i) && i !== goal?.i), o = l.filter(i => !stamps.has(i)), q = o.length ? o : l; if (!q.length) return;
+  setGoal(destGoal(q[Math.floor(Math.random() * q.length)])); toast(goal.name + '까지 안내합니다', 'good');
+});
+const inKind = i => !kind || C.dest[i][9] === kind;
+function drawDest() {
+  ui.cnt.textContent = `스탬프 ${stamps.size}/${C.dest.length}`; const n = {}; for (const d of C.dest) n[d[9]] = (n[d[9]] || 0) + 1;
+  const chip = (k, t) => { const b = document.createElement('button'); b.textContent = t; b.dataset.k = k; b.setAttribute('aria-pressed', kind === k); return b; };
+  ui.kinds.replaceChildren(chip('', '전체 ' + C.dest.length), ...['명소', '자연', '시장', '문화', '교통', '생활'].filter(k => n[k]).map(k => chip(k, k + ' ' + n[k])), chip('?', '아무 곳이나'));
+  ui.dest.replaceChildren(...C.dest.map((d, i) => i).filter(inKind).sort((a, b) => (goal?.i === b) - (goal?.i === a) || Math.hypot(C.dest[a][6] - car.x, C.dest[a][7] - car.y) - Math.hypot(C.dest[b][6] - car.x, C.dest[b][7] - car.y)).map(i => { const d = C.dest[i], l = document.createElement('li'), b = document.createElement('button'), s = document.createElement('small'), m = document.createElement('em'); b.append(d[0], s, m); s.textContent = d[1]; m.textContent = stamps.has(i) ? '스탬프 완료' : goal?.i === i ? '안내 중' : km(d); b.dataset.i = i; if (goal?.i === i) b.className = 'sel'; l.append(b); return l; }));
+}
 function play(on) { run = on; ui.menu.hidden = on; ui.hud.hidden = !on; ui.map.hidden = true; camSnap = true; for (const k in keys) keys[k] = 0; if (on) { ui.go.textContent = '이어서 운전'; if (!ready) toast('출발 준비 중', 'wait'); } else drawDest(); }
 function bigMap(on) { ui.map.hidden = !on; run = !on; if (on) { if (!big.s) big.s = .12; big.x = car.x; big.y = car.y; drawBig(); } }
 let ac, osc, gain, snd = false;
@@ -813,7 +826,7 @@ function loop(t) {
   if (!run && MOBILE) { T += dt; if (jobNow || inflight || !near2(car.x, car.y, 180)) { world(8); draw(dt); } return; } step(dt); draw(dt);
   if (dt < .2) { slowT += dt; if (++slowN === 90) { const a = slowT / 90; if (a > .024 && ratio > .7) { ratio = Math.max(.7, ratio * .82); renderer.setPixelRatio(ratio); resize(); if (ratio < 1 && sun.shadow.mapSize.x > 1024 && MOBILE) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } } slowT = slowN = 0; } }   // 느리면 해상도를 낮춘다
 }
-const FACTS_ = () => [['도로', '모양, 이름, 일방통행, 다리와 터널 위치는 OpenStreetMap 데이터입니다. 차로 수는 지도에 기록된 도로는 기록대로, 가까운 같은 이름의 도로에 기록이 있으면 그 값으로, 나머지는 이름과 등급, 건물 사이 간격으로 추정했습니다. 차로 폭, 정지선 위치, 다리 높이, 터널 모양은 추정입니다. 노면 화살표는 회전차로가 기록된 도로만 기록대로이고 나머지는 추정입니다.'], ['건물', '위치, 바닥 모양, 용도, 층수는 국토교통부 GIS건물통합정보(2026년 1월)입니다. 층수가 비어 있는 건물의 층수와, 벽과 지붕의 색은 추정입니다. 이 자료에 없는 건물 일부는 OpenStreetMap과 Overture에서, 비닐하우스는 GlobalBuildingAtlas(뮌헨공과대학교)에서 가져왔습니다. 외벽은 종류별로 만든 재질이며 실제 모습이 아닙니다. ' + (SEAR ? '' : '봉무동의 주요 건물은 대구시 3D지도와 신문 기사 사진을 눈으로 보고 비슷하게 다시 그렸습니다.')], ['신호등·횡단보도', '지도에 기록된 신호 교차로는 ' + C.nsig[0] + '곳이고 ' + C.nsig[1] + '곳은 도로 등급으로 추정했습니다. 횡단보도도 일부만 기록된 자리입니다. 기둥 위치와 신호 주기는 모두 추정입니다.'], ['지형', '산과 언덕은 공개 고도 데이터입니다. 도로 주변은 매끈하게 다듬었습니다.'], ['버스정류장', '위치는 지도 데이터이고, 모양은 대구 정류장이 나온 신문 기사 사진을 보고 직접 만들었습니다.' + (SEAR ? ' 여수 정류장의 실제 모양은 확인하지 못했습니다.' : '') + ' 유리 승강장은 큰길에만 두었습니다(추정).'], ['여행지·상호', 'Overture Maps 장소 데이터입니다. 폐업이나 이전이 반영되지 않았을 수 있습니다.'], ['내 차', '테슬라 모델 Y(2025, 주니퍼)의 공식 길이, 너비, 높이, 축거에 맞춰 직접 그렸습니다. 세부 곡선과 램프 모양은 추정입니다.'], ['나무·전봇대·다른 차', '실사에 가깝게 보이도록 임의로 배치했습니다.']];
+const FACTS_ = () => [['도로', '모양, 이름, 일방통행, 다리와 터널 위치는 OpenStreetMap 데이터입니다. 차로 수는 지도에 기록된 도로는 기록대로, 가까운 같은 이름의 도로에 기록이 있으면 그 값으로, 나머지는 이름과 등급, 건물 사이 간격으로 추정했습니다. 차로 폭, 정지선 위치, 다리 높이, 터널 모양은 추정입니다. 노면 화살표는 회전차로가 기록된 도로만 기록대로이고 나머지는 추정입니다.'], ['건물', '위치, 바닥 모양, 용도, 층수는 국토교통부 GIS건물통합정보(2026년 12월)입니다. 층수가 비어 있는 건물의 층수와, 벽과 지붕의 색은 추정입니다. 이 자료에 없는 건물 일부는 OpenStreetMap과 Overture에서, 비닐하우스는 GlobalBuildingAtlas(뮌헨공과대학교)에서 가져왔습니다. 외벽은 종류별로 만든 재질이며 실제 모습이 아닙니다. ' + (SEAR ? '' : '봉무동의 주요 건물은 대구시 3D지도와 신문 기사 사진을 눈으로 보고 비슷하게 다시 그렸습니다.')], ['신호등·횡단보도', '지도에 기록된 신호 교차로는 ' + C.nsig[0] + '곳이고 ' + C.nsig[1] + '곳은 도로 등급으로 추정했습니다. 횡단보도도 일부만 기록된 자리입니다. 기둥 위치와 신호 주기는 모두 추정입니다.'], ['지형', '산과 언덕은 공개 고도 데이터입니다. 도로 주변은 매끈하게 다듬었습니다.'], ['버스정류장', '위치는 지도 데이터이고, 모양은 대구 정류장이 나온 신문 기사 사진을 보고 직접 만들었습니다.' + (SEAR ? ' 여수 정류장의 실제 모양은 확인하지 못했습니다.' : '') + ' 유리 승강장은 큰길에만 두었습니다(추정).'], ['여행지·상호', 'Overture Maps 장소 데이터입니다. 폐업이나 이전이 반영되지 않았을 수 있습니다.'], ['내 차', '테슬라 모델 Y(2025, 주니퍼)의 공식 길이, 너비, 높이, 축거에 맞춰 직접 그렸습니다. 세부 곡선과 램프 모양은 추정입니다.'], ['나무·전봇대·다른 차', '실사에 가깝게 보이도록 임의로 배치했습니다.']];
 async function start() {
   buildSky(); landKit(); roadKit(); buildKit(); treeKit(); poleKit(); buildSignals(); stopsOf = stopKit({ merge, col, tex, std, put: (g, m, l) => inst(g, m, l.map(([x, y, a, z]) => new THREE.Matrix4().makeRotationY(a).setPosition(x, z, -y)), { cast: 1, far: MOBILE ? 350 : 600 }) });
   for (const d of C.dest) destL.push({ txt: d[0], bg: '#00643c', x: d[2], y: d[3], z: farH(d[2], d[3]) + 16, s: null, dest: 1 });
@@ -825,7 +838,7 @@ async function start() {
   for (const [a, b] of FACTS_()) { const r = ui.facts.insertRow(); r.insertCell().textContent = a; r.insertCell().textContent = b; } bind(); bindBig(); resize();
   const [SX, SY, SN] = C.start; Object.assign(car, { x: SX, y: SY, z: farH(SX, SY) }); const bar = ui.load.querySelector('i'), sp = ui.load.querySelector('span'); sp.textContent = SN + ' 도로와 건물을 세우는 중';
   for (let n = 0; ; n++) { T += .3; want(); pump(40); let a = 0, b = 0; for (const t of tiles.values()) if (t.d0 < 420) { b++; a += t.nearOk ? 1 : t.lowOk ? .5 : t.ok ? .3 : 0; } bar.style.width = (b ? a / b * 100 : 0) + '%'; if (b && near2(car.x, car.y, 420)) break; await new Promise(r => setTimeout(r, 4)); }
-  const s = nearestRoad(SX, SY, e => e.c >= (window.REGION === 'busan' ? 2 : 3) && e.c <= (window.REGION === 'yeosu' ? 6 : 4)); placeOn(s.e, s.s, 1); fresh = true; want(); placeSignals(); T += 2; farLand(); tickPorts(); for (const c of ai) spawn(c, 40); drawDest(); tickSignals(0);
+  const s = nearestRoad(SX, SY, e => e.c >= (/busan|seoul/.test(window.REGION) ? 2 : 3) && e.c <= (window.REGION === 'yeosu' ? 6 : 4)); placeOn(s.e, s.s, 1); fresh = true; want(); placeSignals(); T += 2; farLand(); tickPorts(); for (const c of ai) spawn(c, 40); drawDest(); tickSignals(0);
   const open = () => { ready = true; ui.load.hidden = true; ui.go.hidden = false; ui.go.disabled = false; if (run) toast('출발!'); };
   window.game = { laneMid, car, keys, ai, step, draw, world, pump, want, tiles, jump, play, setGoal, destGoal, renderer, scene, RL, C, near2, nearestRoad, placeOn, at, terr, score, BMG, get R() { return [...RL.values()]; }, get sigA() { return sigA; }, get jobs() { return !!jobNow || inflight; }, get route() { return route; }, get routeLen() { return routeLen; }, cam: m => { camMode = m; camSnap = true; }, get goal() { return goal; } };
   ui.gl.addEventListener('webglcontextlost', () => window.fail('그래픽 메모리 부족'));
