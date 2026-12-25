@@ -51,7 +51,7 @@ async function load() {
   }));
   ui.load.querySelector('span').textContent = '재질과 하늘을 불러오는 중'; await texs; return data;
 }
-const segHash = new Map(), wallHash = new Map(), treeHash = new Map(), RL = new Map(), nodes = new Map(), tiles = new Map(), CELL = 20;
+const segHash = new Map(), wallHash = new Map(), treeHash = new Map(), fillHash = new Map(), RL = new Map(), nodes = new Map(), tiles = new Map(), CELL = 20;
 const key = (x, y) => (Math.floor(x / CELL) + 5000) * 20000 + Math.floor(y / CELL) + 5000, tk = (i, j) => (i + 500) * 2000 + j + 500;
 const push = (m, k, v) => { const a = m.get(k); a ? a.push(v) : m.set(k, [v]); };
 function prepare([city, cars]) {
@@ -83,7 +83,7 @@ async function fetchTile(t) {
 }
 const wipe = l => { for (const m of l) { scene.remove(m); if (m.isInstancedMesh) m.dispose(); if (!m.userData.shared) m.geometry.dispose(); } l.length = 0; };
 function unhash(H, l, t) { for (const k of l) { const a = H.get(k); if (!a) continue; const b = a.filter(q => (q.t || q[0].t) !== t); b.length ? H.set(k, b) : H.delete(k); } l.clear(); }
-function unnear(t) { if (!t.near) return; wipe(t.near); t.near = null; unhash(treeHash, t.kt, t); for (const l of t.labels) killLabel(l); t.labels = []; if (t.lowB) t.lowB.visible = true; if (t.sg.length) { for (const a of t.sg) delete a.e.sig[a.d]; t.sg = []; sigDirty = true; } t.nearOk = false; }
+function unnear(t) { if (!t.near) return; wipe(t.near); t.near = null; unhash(treeHash, t.kt, t); unhash(fillHash, t.kf, t); for (const l of t.labels) killLabel(l); t.labels = []; if (t.lowB) t.lowB.visible = true; if (t.sg.length) { for (const a of t.sg) delete a.e.sig[a.d]; t.sg = []; sigDirty = true; } t.nearOk = false; }
 function drop(t) {
   t.dead = true; tiles.delete(t.k); unnear(t); wipe(t.low); if (LT === t) LT = null; if (!t.R) return; lowDirty = routeDirty = true;
   unhash(segHash, t.ks, t); unhash(wallHash, t.kw, t); for (const e of t.R) { RL.delete(e.id); for (const n of [e.a, e.b]) { const a = nodes.get(n)?.filter(q => q.e !== e); a?.length ? nodes.set(n, a) : nodes.delete(n); } }
@@ -107,11 +107,11 @@ const near2 = (x, y, r) => { for (const t of tiles.values()) if (tdist(t, x, y) 
 function* reg(t) {               // 도로, 벽, 지형을 등록한다
   const d = t.d_ = JSON.parse(t.raw), { x0, y0 } = t, N = d.n || []; t.raw = null; yield;
   for (let h = d.h, k = 1; k < 1849; k++) h[k] += k < 43 ? h[k - 1] : k % 43 ? h[k - 1] + h[k - 43] - h[k - 44] : h[k - 43];      // 이웃과의 차이로 적힌 높이를 되돌린다
-  t.H = Float32Array.from(d.h, v => v / 50 + d.o); t.C = Uint8Array.from(d.c, c => c.charCodeAt(0) - 48); d.h = d.c = null; t.ks = new Set(); t.kw = new Set(); t.kt = new Set(); t.labels = []; t.sg = []; t.R = [];
+  t.H = Float32Array.from(d.h, v => v / 50 + d.o); t.C = Uint8Array.from(d.c, c => c.charCodeAt(0) - 48); d.h = d.c = null; t.ks = new Set(); t.kw = new Set(); t.kt = new Set(); t.kf = new Set(); t.labels = []; t.sg = []; t.R = [];
   const P3 = q => { const o = new Array(q.length); for (let i = 0; i < q.length; i += 3) { o[i] = x0 + q[i] / 10; o[i + 1] = y0 + q[i + 1] / 10; o[i + 2] = q[i + 2] / 100; } return o; }, P2 = q => q.map((v, i) => (i % 2 ? y0 : x0) + v / 10); t.P3 = P3; t.P2 = P2; let c = 0;
   for (const r of d.r || []) {
     const p = P3(r[10]), n = p.length / 3, s = new Float32Array(n); for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(p[i * 3] - p[i * 3 - 3], p[i * 3 + 1] - p[i * 3 - 2]);
-    const e = { id: r[0], a: r[1], b: r[2], c: r[3], one: r[4], w: r[5], lim: r[6], limReal: r[7], link: r[8], name: r[9] < 0 ? '' : N[r[9]], p, n, s, L: s[n - 1], el: r[11], dp: r[12], f: r[13], bk: r[14], tf: r[15], tb: r[16], src: r[17], sig: {}, t }; t.R.push(e);
+    const e = { id: r[0], a: r[1], b: r[2], c: r[3], one: r[4], w: r[5], lim: r[6], limReal: r[7], link: r[8], name: r[9] < 0 ? '' : N[r[9]], p, n, s, L: s[n - 1], el: r[11], dp: r[12], f: r[13], bk: r[14], tf: r[15], tb: r[16], src: r[17], t0: (r[18] || 0) / 10, t1: (r[19] || 0) / 10, sig: {}, t }; t.R.push(e);
     for (let i = 0; i < n - 1; i++) { const h = e.w / 2 + 3, u0 = Math.floor((Math.min(p[i * 3], p[i * 3 + 3]) - h) / CELL), u1 = Math.floor((Math.max(p[i * 3], p[i * 3 + 3]) + h) / CELL), v0 = Math.floor((Math.min(p[i * 3 + 1], p[i * 3 + 4]) - h) / CELL), v1 = Math.floor((Math.max(p[i * 3 + 1], p[i * 3 + 4]) + h) / CELL); for (let x = u0; x <= u1; x++) for (let y = v0; y <= v1; y++) { const k = (x + 5000) * 20000 + y + 5000; push(segHash, k, [e, i]); t.ks.add(k); } }
     if (++c % 60 === 0) yield;
   }
@@ -138,16 +138,28 @@ function terr(x, y) {
 }
 const isWater = (x, y) => { const t = tileAt(x, y); return t ? t.C[Math.round((y - t.y0) / 12.5) * 41 + Math.round((x - t.x0) / 12.5)] & 8 : 0; };
 const hit = { e: null, i: 0, t: 0, d: 0, z: 0, s: 0 };
+// 그 자리에서 달릴 도로. 넓은 길 안에 가려진 길 끝은 빼고, 겹친 노면은 눈에 보이는 가장 위의 높이를 쓴다
 function roadAt(x, y, z, pad = .4) {
-  let best = 1e9; hit.e = null;
+  let best = 1e9, top = -1e9; hit.e = null;
   for (const [e, i] of segHash.get(key(x, y)) || []) {
     const p = e.p, k = i * 3, dx = p[k + 3] - p[k], dy = p[k + 4] - p[k + 1], t = clamp(((x - p[k]) * dx + (y - p[k + 1]) * dy) / (dx * dx + dy * dy + 1e-9), 0, 1);
     const d = Math.hypot(x - p[k] - t * dx, y - p[k + 1] - t * dy), o = d - e.w / 2; if (o > pad) continue;
     const h = lerp(p[k + 2], p[k + 5], t); if (Math.abs(h - z) > 2.6) continue;
+    const s = lerp(e.s[i], e.s[i + 1], t); if (s < e.t0 || s > e.L - e.t1) continue;
+    if (o < 0 && t > 0 && t < 1 && h > top && h - z < 1.3) top = h;
     const score = o + e.c * .05 + Math.max(0, Math.abs(h - z) - .4) * 40;      // 높이가 다른 길이 겹치면 지금 달리는 높이의 길을 고른다
-    if (score < best) { best = score; hit.e = e; hit.i = i; hit.t = t; hit.d = d; hit.z = h; hit.s = lerp(e.s[i], e.s[i + 1], t); }
+    if (score < best) { best = score; hit.e = e; hit.i = i; hit.t = t; hit.d = d; hit.z = h; hit.s = s; }
   }
+  if (hit.e && top > hit.z && top - hit.z < 1.3) hit.z = top;
   return hit.e;
+}
+function fillIn(f, t) { f.t = t; const X = [f[0], f[3], f[6]], Y = [f[1], f[4], f[7]], c = v => Math.floor(v / CELL); for (let i = c(Math.min(...X)); i <= c(Math.max(...X)); i++) for (let j = c(Math.min(...Y)); j <= c(Math.max(...Y)); j++) { const k = key((i + .5) * CELL, (j + .5) * CELL); push(fillHash, k, f); t.kf.add(k); } }
+// 모퉁이를 채운 노면(삼각형)의 높이
+function fillAt(x, y, z) {
+  let b = null; for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of fillHash.get(key(x, y)) || []) {
+    const D = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy); if (Math.abs(D) < 1e-6) continue; const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / D, v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / D; if (u < -.02 || v < -.02 || u + v > 1.02) continue;
+    const h = u * az + v * bz + (1 - u - v) * cz; if (Math.abs(h - z) < 1.6 && (b === null || h > b)) b = h; }
+  return b;
 }
 function nearestRoad(x, y, ok = () => true) {
   let best = 1e18, r = null;
@@ -334,7 +346,7 @@ let RM; function roadKit() {
   RM = { road, paint, walk: std({ side: D, map: TT('paver'), normalMap: TT('paver_n', false), normalScale: V2(.7) }), path: off(1, { map: TT('soil') }), pathB: off(1, { map: TT('concrete') }), conc: std({ side: D, map: TT('concrete') }), grass: std({ side: D, map: TT('grass') }), lamp: std({ side: D, emissive: '#ffe9bd', emissiveIntensity: 2.6 }), tube: std({ side: D, roughness: .55, map: TT('concrete'), emissive: '#5a5140', emissiveIntensity: .55 }), pillar: new THREE.MeshStandardMaterial({ map: TT('concrete'), roughness: .95 }), box: new THREE.BoxGeometry(1, 1, 1) };
 }
 function* asphaltOf(t) {
-  const a = new Geo(1); let c = 0; for (const e of t.R) { ribbon(a, e, -e.w / 2, e.w / 2, .06, asp[e.c]); if (++c % 60 === 0) yield; } a.mesh(RM.road); yield;
+  const a = new Geo(1); let c = 0; for (const e of t.R) { ribbon(a, e, -e.w / 2, e.w / 2, .06, asp[e.c], e.t0, e.L - e.t1); if (++c % 60 === 0) yield; } a.mesh(RM.road); yield;
   inst(RM.box, RM.pillar, (t.d_.l || []).map(([x, y, a, b, w]) => { const k = Math.min(2.2, w * .3); return new THREE.Matrix4().makeScale(k, b - a, k).setPosition(x, (a + b) / 2, -y); }), { cast: 1 });
 }
 // 노면 화살표. 좌표는 [앞, 오른쪽]
@@ -361,10 +373,12 @@ function* roadsOf(t) {
   }
   yield; const own = (x, y) => x >= t.x0 && x < t.x0 + TS && y >= t.y0 && y < t.y0 + TS, seen = new Set();
   for (const e of t.R) for (const [n, k] of [[e.a, 0], [e.b, e.n - 1]]) {         // 교차부를 원판으로 메운다
-    if (seen.has(n) || !own(e.p[k * 3], e.p[k * 3 + 1])) continue; seen.add(n); const q = nodes.get(n).reduce((a, b) => a.e.w > b.e.w ? a : b).e, r = q.w / 2, i = k * 3, x = e.p[i], y = e.p[i + 1], z = e.p[i + 2] + .06, c = asp[q.c], o = a.v(x, y, z, ...c, x / 6, y / 6);
-    for (let k = 0; k <= 14; k++) { const u = k / 14 * TAU, px = x + Math.cos(u) * r, py = y + Math.sin(u) * r, v = a.v(px, py, z, ...c, px / 6, py / 6); if (k) a.i.push(o, v - 1, v); }
+    if (seen.has(n) || !own(e.p[k * 3], e.p[k * 3 + 1])) continue; seen.add(n); const l = nodes.get(n), q = l.reduce((a, b) => a.e.w > b.e.w ? a : b).e, r = q.w / 2, i = k * 3, x = e.p[i], y = e.p[i + 1], z0 = e.p[i + 2], c = asp[q.c];
+    const dr = l.filter(o => o.e.w > q.w * .9).map(({ e, d }) => { const m = d > 0 ? 0 : e.n - 1, w = m + d, X = e.p[w * 3] - x, Y = e.p[w * 3 + 1] - y, h = Math.hypot(X, Y) || 1; return [X / h, Y / h]; }); if (dr.some((a, i) => dr.some((b, j) => j > i && a[0] * b[0] + a[1] * b[1] < -.985))) continue;      // 큰길이 곧게 지나가면 메울 틈이 없다
+    const Z = (px, py) => (roadAt(px, py, z0, 3) ? hit.z : z0) + .05, ring = f => Array.from({ length: 15 }, (_, k) => { const u = k / 14 * TAU, px = x + Math.cos(u) * r * f, py = y + Math.sin(u) * r * f; return a.v(px, py, Z(px, py), ...c, px / 6, py / 6); }), o = a.v(x, y, z0 + .05, ...c, x / 6, y / 6), A = ring(.5), B = ring(1);      // 비탈에서도 노면을 따라가게 한다
+    for (let k = 1; k < 15; k++) a.i.push(o, A[k - 1], A[k], A[k - 1], B[k - 1], B[k], A[k - 1], B[k], A[k]);
   }
-  const fill = (g, q, up, c) => { const r = t.P3(q), o = [], k = g.p.length / 3; for (let i = 0; i < r.length; i += 3) { o.push(new THREE.Vector2(r[i], r[i + 1])); g.v(r[i], r[i + 1], r[i + 2] + up, ...c, r[i] / 6, r[i + 1] / 6); } for (const f of THREE.ShapeUtils.triangulateShape(o, [])) g.i.push(...f.map(v => v + k)); return r; };
+  const fill = (g, q, up, c) => { const r = t.P3(q), o = [], k = g.p.length / 3; for (let i = 0; i < r.length; i += 3) { o.push(new THREE.Vector2(r[i], r[i + 1])); g.v(r[i], r[i + 1], r[i + 2] + up, ...c, r[i] / 6, r[i + 1] / 6); } for (const f of THREE.ShapeUtils.triangulateShape(o, [])) { g.i.push(...f.map(v => v + k)); if (g === a) fillIn(f.flatMap(v => [r[v * 3], r[v * 3 + 1], r[v * 3 + 2]]), t); } return r; };
   for (const q of d.j || []) fill(a, q, .055, asp[3]); yield;                          // 모퉁이 곡선
   for (const q of d.m || []) { let A = 0, P = 0; for (let i = 0, n = q.length; i < n; i += 3) { const j = (i + 3) % n; A += q[i] * q[j + 1] - q[j] * q[i + 1]; P += Math.hypot(q[i] - q[j], q[i + 1] - q[j + 1]); } const wide = Math.abs(A) / 200 / (P / 20) > 1.1, r = fill(wide ? g0 : D, q, .22, wide ? [.8, .86, .62] : conc);       // 중앙분리대: 넓으면 풀밭, 좁으면 콘크리트
     for (let i = 0, n = r.length; i < n; i += 3) { const j = (i + 3) % n, l = Math.hypot(r[j] - r[i], r[j + 1] - r[i + 1]) || 1, nx = (r[j + 1] - r[i + 1]) / l, ny = (r[i] - r[j]) / l; D.q(...[[i, 0], [j, 0], [j, .23], [i, .23]].map(([k, u]) => D.v(r[k], r[k + 1], r[k + 2] + u, ...conc, (r[k] + r[k + 1]) / 6, u, nx, ny, 0))); } }
@@ -592,7 +606,7 @@ const car = { x: 0, y: 0, z: 0, a: 0, v: 0, st: 0, vz: 0, pitch: 0, roll: 0, e: 
 let carMesh, aiMesh, ai = [];
 function placeOn(e, s, dir) { const p = at(e, s, dir, laneMid(e, dir)); Object.assign(car, { x: p.x, y: p.y, z: p.z, a: p.a, v: 0, st: 0, vz: 0, e }); safe = [e, s, dir]; }
 let safe = null, bump = 0, fresh = false, trap = 0;
-function ground(x, y, z) { let e = roadAt(x, y, z); if (!e && (e = roadAt(x, y, z, 2.8)) && (e.el || e.dp)) e = null; car.on = !!e; if (e) { car.e = e; return hit.z + .06; } const d = deckAt(x, y, z); if (d !== null) { car.on = true; return d; } return terr(x, y); }      // 모퉁이 곡선과 인도 위도 도로로 친다
+function ground(x, y, z) { let e = roadAt(x, y, z), f; if (!e && (f = fillAt(x, y, z)) !== null) { car.on = true; return f + .055; } if (!e && (e = roadAt(x, y, z, 2.8)) && (e.el || e.dp)) e = null; car.on = !!e; if (e) { car.e = e; return hit.z + .06; } const d = deckAt(x, y, z); if (d !== null) { car.on = true; return d; } return terr(x, y); }      // 모퉁이 곡선과 인도 위도 도로로 친다
 // 도로를 따라 가장 가까운 지점까지의 거리. 안내선에서 벗어났는지 볼 때만 쓴다
 const along = (e, x, y) => { let b = 1e18, r = 0; const p = e.p; for (let i = 0; i < e.n - 1; i++) { const k = i * 3, dx = p[k + 3] - p[k], dy = p[k + 4] - p[k + 1], t = clamp(((x - p[k]) * dx + (y - p[k + 1]) * dy) / (dx * dx + dy * dy + 1e-9), 0, 1), q = (x - p[k] - t * dx) ** 2 + (y - p[k + 1] - t * dy) ** 2; if (q < b) { b = q; r = lerp(e.s[i], e.s[i + 1], t); } } along.d = Math.sqrt(b); return r; };
 function tickCar(dt) {
