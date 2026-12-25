@@ -1,10 +1,10 @@
 // 전국 드라이브 대구판: 대구 전체를 500m 칸으로 나눠 두고, 달리는 곳 둘레의 칸만 불러와 그리고 멀어지면 비운다.
 // 지도 좌표는 (x=동, y=북, z=높이) 미터이고 three.js 좌표는 (x, z, -y)이다. 원점은 봉무동 이시아폴리스.
 import * as THREE from 'three';
-import { landmarks } from './landmark.js';
-import { stopKit, busGeo } from './stops-city.js';
-import { underpass, isUnder, hole, crossing, deckAt } from './under.js';
-import { street, inTown, parkEdge } from './street.js';
+import { landmarks } from './landmark.js?v=7fb4be79';
+import { stopKit, busGeo } from './stops-city.js?v=22be055d';
+import { underpass, isUnder, hole, crossing, deckAt } from './under.js?v=cd3b58f3';
+import { street, inTown, parkEdge } from './street.js?v=539202cf';
 const $ = window.jQuery, TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 const wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
@@ -16,7 +16,7 @@ const TS = 500, NEARR = MOBILE ? 650 : 900, LOWR = MOBILE ? 1400 : 2000, DROP = 
 const TX = {}, IMG = ['apt', 'gable', 'office', 'villa', 'house', 'panel', 'shop', 'ts', 'wa', 'was', 'tsg', 'cw', 'mp', 'ht', 'strip', 'dot', 'mall', 'shop2', 'brs', 'vg', 'vgs', 'ho', 't9', 't9s', 'al', 'a8', 'a1', 'ab', 'ac', 'sc', 'hk', 'ch', 'br0', 'st0'].flatMap(n => [n, n + '_n', n + '_m']).concat(['asphalt', 'asphalt_n', 'paver', 'paver_n', 'concrete', 'canopy', 'canopy_n', 'water_n', 'grass', 'soil', 'leaf_oak', 'leaf_aspen', 'leaf_pine', 'bark', 'sky']);
 /* ---------- 자료 ---------- */
 async function image(n) {
-  for (let i = 0; i < 2; i++) try { return await Promise.race([new THREE.TextureLoader().loadAsync('img/' + n + '.webp'), new Promise((_, no) => setTimeout(no, 15000))]); } catch { }
+  for (let i = 0; i < 2; i++) try { return await Promise.race([new THREE.TextureLoader().loadAsync('img/' + n + '.webp?v=87d06652'), new Promise((_, no) => setTimeout(no, 15000))]); } catch { }
   const c = document.createElement('canvas'); c.width = c.height = 4; const g = c.getContext('2d'); g.fillStyle = n.endsWith('_n') ? '#8080ff' : n.endsWith('_m') ? '#ffd000' : '#b8b4aa'; g.fillRect(0, 0, 4, 4); return new THREE.CanvasTexture(c);
 }
 // gzip 풀기. DecompressionStream이 없는 옛 브라우저(iOS 16.3까지)에서는 직접 푼다
@@ -46,7 +46,7 @@ const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const SEAR = window.REGION !== 'daegu', DIR = SEAR ? window.REGION + '/' : 'city/';      // 지역마다 자료 폴더만 다르다
 let C, G, W, CARD, CARS15, OX = 0, OY = 0, CUR = null;            // 대구 전체 자료, 길찾기 그래프, 지금 만드는 칸의 원점과 물체 목록
 async function load() {
-  const files = [[DIR + 'city.json', { yeosu: 604e3, busan: 1862e3, seoul: 3000e3 }[window.REGION] || 1610e3], ['car2.json', 1300e3], ['cars.json', 2340e3]], total = files.reduce((s, f) => s + f[1], 0); let got = 0;
+  const files = [[DIR + 'city.json?v=' + ({'city': '8c4964d2', 'yeosu': '7e5fa8a0', 'busan': '2c4584f5', 'seoul': '56df0035'}[DIR.split('/')[0]] || ''), { yeosu: 604e3, busan: 1862e3, seoul: 3000e3 }[window.REGION] || 1610e3], ['car2.json?v=932783eb', 1300e3], ['cars.json?v=d6d50842', 2340e3]], total = files.reduce((s, f) => s + f[1], 0); let got = 0;
   const texs = Promise.all(IMG.map(async n => { TX[n] = await image(n); }));
   const data = await Promise.all(files.map(async ([f]) => {
     const r = await fetch(f); if (!r.ok) throw Error(f + ' ' + r.status); if (!r.body) return r.json(); const rd = r.body.getReader(), parts = [];
