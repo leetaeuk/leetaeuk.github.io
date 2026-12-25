@@ -470,7 +470,7 @@ function cables() {
 }
 
 /* 이순신광장 회전교차로의 섬: 자리와 크기는 브이월드 항공사진을 눈으로 보고 잼. 동상의 모양과 높이는 추정 */
-const ROTARY = window.REGION === 'yeosu' ? [[39882.8, -39942.6, 13.6], [36537.5, -38987, 38, 'yeoseo'], [37488.2, -38896.6, 11.7, 'hanjae'], [39402.5, -39668, 5.4, 'pond']] : [];
+const ROTARY = window.REGION === 'yeosu' ? [[39882.8, -39942.6, 13.6], [36537.5, -38987, 35, 'yeoseo'], [37488.2, -38896.6, 11.7, 'hanjae'], [39402.5, -39668, 5.4, 'pond']] : [];
 function rotary(x, y, R, t, kind) {
   if (kind) return garden(x, y, R, t, kind);
   const g = new Geo(), z = terr(x, y), hit0 = roadAt(x + R + 6, y, z, 0) ? hit.z : z, b = Math.max(z, hit0), disc = (r, h, c) => { const o = g.v(x, y, h, ...c), I = Array.from({ length: 49 }, (_, i) => g.v(x + Math.cos(i / 48 * TAU) * r, y + Math.sin(i / 48 * TAU) * r, h, ...c)); for (let i = 0; i < 48; i++) g.i.push(o, I[i], I[i + 1]); }, wall = (r0, r1, h0, h1, c) => { for (let i = 0; i < 48; i++) { const A = i / 48 * TAU, B = (i + 1) / 48 * TAU, P = (q, r, h) => g.v(x + Math.cos(q) * r, y + Math.sin(q) * r, h, ...c, 0, 0, Math.cos(q), Math.sin(q), .2); g.q(P(A, r0, h0), P(B, r0, h0), P(B, r1, h1), P(A, r1, h1)); } };
