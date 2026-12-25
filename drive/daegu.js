@@ -127,7 +127,7 @@ function* lowJob(t) {
   const out = CUR.out = t.low; yield* terrainOf(t); yield* asphaltOf(t); yield* lowBuild(t); if (t.dead) return; show(out); if (t.lowB && t.near) t.lowB.visible = false; t.lowOk = true; lowDirty = true;
 }
 function* nearJob(t) {
-  const out = CUR.out = t.near = []; yield* roadsOf(t); yield* buildingsOf(t); yield* parkOf(t); parkAt[0] = 1e9; yield* treesOf(t); yield* polesOf(t); yield* thingsOf(t); mapOf(t); if (t.dead || t.near !== out) return;
+  const out = CUR.out = t.near = []; yield* roadsOf(t); yield* buildingsOf(t); for (const [x, y, R] of ROTARY) if (x >= t.x0 && x < t.x0 + TS && y >= t.y0 && y < t.y0 + TS) rotary(x, y, R, t); yield* parkOf(t); parkAt[0] = 1e9; yield* treesOf(t); yield* polesOf(t); yield* thingsOf(t); mapOf(t); if (t.dead || t.near !== out) return;
   show(out); if (t.lowB) t.lowB.visible = false; t.nearOk = true;
 }
 
@@ -295,6 +295,7 @@ function farLand() {
 }
 const stripeMat = vc => inject(new THREE.MeshLambertMaterial({ vertexColors: vc }), { body: '#include <color_fragment>\nif(abs(vNormal.y)<9.){float a=wp.y/3.,h=(wp.x+wp.z*.83)/3.4,k=1.-smoothstep(900.,2600.,length(vViewPosition));float w=smoothstep(.3,.36,fract(a))*(1.-smoothstep(.8,.86,fract(a)))*step(.35,fract(h));diffuseColor.rgb*=1.-w*.38*k*(1.-vk2);}', head: 'varying float vk2;', vert: 'vk2=step(.7,abs(normal.y));' });
 const ROOFS = [['#3f8a68', '#2f7a5e', '#4d9a74', '#3a8a5c', '#5f8f72', '#3f8a68', '#2f8a72', '#8f8a80', '#a39c92', '#7a746c', '#9b9c98', '#b5b0a6', '#dcdad4', '#eceae4', '#5a8fc0', '#6f665e'], ['#8f918f', '#a9a8a2', '#7d8a80', '#b0aca2'], ['#5b8fc4', '#a9b8c4', '#c9cdd0', '#8b9298', '#5f8a78', '#4a7fb8', '#d8dcde', '#93857a']], RC = new Map();
+if (window.REGION === 'yeosu') ROOFS[0] = ['#6b5a4e', '#5c5049', '#77685b', '#55575a', '#8a8279', '#4f7a63', '#3f7a63', '#7c7a76', '#4a628a', '#665246', '#3f8a68', '#9b968c'];
 const rgb = h => { let c = RC.get(h); if (!c) RC.set(h, c = col(h)); return c; }, roofOf = b => { const lk = b[7]; if (lk && lk[5]) return rgb(lk[5]); const l = ROOFS[b[1] === 0 ? 1 : b[1] === 3 ? 2 : 0]; return rgb(l[Math.floor(rand(Math.round(b[6][0] * 7.3 + b[6][1] * 3.1) % 99991 + 9) * l.length)]); };
 // 비닐하우스: 네 꼭짓점의 첫 변을 따라 둥근 지붕을 여러 줄 세운다
 function vinyl(g, r, z, h, c) {
@@ -343,7 +344,7 @@ function inRoad(x, y, z, me) { for (const [e, i] of segHash.get(key(x, y)) || []
 const asp = [.62, .6, .62, .64, .7, .8, .86, .95, .92].map(v => [v, v, v]), white = [.8, .8, .78], yel = [.78, .5, .08], conc = [.8, .79, .76], isWalk = e => e.c >= 2 && e.c <= 5 && !e.link && !isUnder(e) && !crossing(e);
 let RM; function roadKit() {
   const off = (n, o) => std({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 4, ...o }), V2 = v => new THREE.Vector2(v, v), D = THREE.DoubleSide;
-  const road = inject(off(2, { map: TT('asphalt'), normalMap: TT('asphalt_n', false), normalScale: V2(.8), roughness: .88 }), { body: 'float a1=vn(wp.xz*.06),a2=vn(wp.xz*.35);diffuseColor.rgb*=vColor*mix(.93,1.05,a1)*mix(.96,1.04,a2);float pt=smoothstep(.79,.8,vn(floor(wp.xz*.11)+.5));diffuseColor.rgb*=1.-.07*pt;' });
+  const road = inject(off(2, { map: TT('asphalt'), normalMap: TT('asphalt_n', false), normalScale: V2(.8), roughness: .88 }), { body: '\n#undef DOUBLE_SIDED\nfloat a1=vn(wp.xz*.06),a2=vn(wp.xz*.35);diffuseColor.rgb*=vColor*mix(.93,1.05,a1)*mix(.96,1.04,a2);float pt=smoothstep(.79,.8,vn(floor(wp.xz*.11)+.5));diffuseColor.rgb*=1.-.07*pt;' });
   const paint = inject(off(3, { transparent: true, roughness: .7 }), { body: 'diffuseColor.rgb*=vColor*mix(.8,1.,vn(wp.xz*.5));diffuseColor.a=.93-.55*smoothstep(.55,.9,vn(wp.xz*9.)*.6+vn(wp.xz*1.3)*.5);' });
   RM = { road, paint, walk: std({ side: D, map: TT('paver'), normalMap: TT('paver_n', false), normalScale: V2(.7) }), path: off(1, { map: TT('soil') }), pathB: off(1, { map: TT('concrete') }), conc: std({ side: D, map: TT('concrete') }), grass: std({ side: D, map: TT('grass') }), lamp: std({ side: D, emissive: '#ffe9bd', emissiveIntensity: 2.6 }), tube: std({ side: D, roughness: .55, map: TT('concrete'), emissive: '#5a5140', emissiveIntensity: .55 }), pillar: new THREE.MeshStandardMaterial({ map: TT('concrete'), roughness: .95 }), box: new THREE.BoxGeometry(1, 1, 1) };
 }
@@ -420,7 +421,11 @@ const wallMat = n => inject(new THREE.MeshStandardMaterial({ vertexColors: true,
 const SETS = { apt: [12, 11.6, 4, 2], gable: [12, 11.6, 4, 4], office: [12, 15.2, 4, 8], villa: [10, 12.4, 4, 1], house: [10, 6.2, 2, 1], panel: [8, 8, 2, 8], shop: [32, 3.8, 1, 8], ts: [12, 11.6, 4, 1], wa: [12, 11.6, 4, 1], was: [12, 11.6, 4, 3], tsg: [12, 11.6, 4, 3], cw: [12, 14.4, 4, 8], mp: [8, 8, 2, 3], ht: [9.2, 11.6, 4, 1], strip: [12, 14.4, 4, 4], dot: [20, 20, 1, 1], mall: [12, 11, 1, 3] };   // 폭, 높이, 층수, 가로 칸 수
 // 단지마다 다른 외벽 색: [위쪽 색, 아래 띠의 층수, 띠 색]. 웅천지웰은 브이월드 3D 지도에서 본 색이고 나머지는 추정이다
 const SCH = [['#ddd6c8', 3, '#a99684'], ['#e6e3da', 2, '#8f9aa5'], ['#dcd9d2', 4, '#b7a58f'], ['#e8e0cf', 3, '#9c7f6b'], ['#dfe2e4', 2, '#77869a'], ['#ebe7de', 2, '#c2ad92'], ['#e4ddd0', 3, '#8b7d74']];
-const ZONE = window.REGION === 'yeosu' ? { apt: [[33980, -39045, 330, ['#d8d0bf', 5, '#a68d7c']], [34010, -38790, 330, ['#e3e1da', 3, '#8a8f98']]], hip: [[34560, -38600, 900, .9]] } : { apt: [], hip: [] };
+const ZONE = window.REGION === 'yeosu' ? { apt: [[33980, -39045, 190, ['#d8d0bf', 5, '#a68d7c']], [34010, -38800, 260, ['#d8d0bf', 4, '#8a7580']],
+  // 아래는 브이월드 3D 지도를 눈으로 보고 적은 색: [벽, 띠 층수, 띠 색, 지붕]
+  [34798, -40009, 200, ['#e2ddd0', 0, 0, '#b9b8ad']], [35132, -39900, 200, ['#e4dccb', 2, '#a08a78', '#6b5a55']], [35340, -39200, 260, ['#e6dfd0', 2, '#a48f7c', '#6b5a55']], [35484, -39421, 380, ['#e4dccb', 2, '#a08a78', '#6b5a55']],
+  [36366, -39092, 190, ['#efeee9', 0, 0, '#5aa183']], [36795, -38962, 230, ['#f0efea', 0, 0, '#3d4b44']], [37075, -38794, 190, ['#efeee9', 0, 0, '#46544d']], [35955, -38863, 130, ['#f0efea', 0, 0, '#44604f']], [36115, -38478, 420, ['#efeee8', 0, 0, '#3f6a52']],
+  [37626, -38411, 105, ['#eeebdf', 0, 0, '#3f5a49']], [37600, -38290, 170, ['#ecece8', 0, 0, '#5fa588']], [38439, -39728, 90, ['#efede6', 0, 0, '#4c4a48']], [40418, -40039, 80, ['#e3a184', 0, 0, '#4f7f5c']]], hip: [[34560, -38600, 900, .9]] } : { apt: [], hip: [] };
 const TILES = ['#3d4146', '#3d4146', '#4b4f55', '#333a44', '#3f7358', '#2f7d5b', '#b4553a', '#a5482f', '#7a4234', '#6b3a30', '#3c5f8a', '#8c8f90'];
 const boxOf = r => {          // 바닥 모양을 감싸는 가장 작은 네모와, 그 네모를 얼마나 채우는지
   const n = r.length / 2; let A = 0, best = null; for (let i = 0; i < n; i++) { const j = (i + 1) % n; A += r[i * 2] * r[j * 2 + 1] - r[j * 2] * r[i * 2 + 1]; }
@@ -429,7 +434,7 @@ const boxOf = r => {          // 바닥 모양을 감싸는 가장 작은 네모
 };
 function dress(b) {
   if (b.dr) return; b.dr = 1; for (const h of HALL) { const q = b[6]; let X = 0, Y = 0; for (let i = 0; i < q.length; i += 2) { X += q[i]; Y += q[i + 1]; } if (Math.hypot(X * 2 / q.length - h[0], Y * 2 / q.length - h[1]) < 5) { b.hk = h; return; } } const [, st, , fl, , nm, r] = b, x = r[0], y = r[1], id = Math.round(x * 7.3 + y * 3.1) % 99991, lk = b[7], at = (l, d) => { for (const [X, Y, R, v] of l) if (Math.hypot(x - X, y - Y) < R) return v; return d; };
-  if (st === 0 && fl >= 5 && !(lk && (lk[0] || lk[2]))) { const h = rand(Math.floor(x / 320) * 13.7 + Math.floor(y / 320) * 7.1), [w, n, c] = at(ZONE.apt, SCH[Math.floor(h * SCH.length)]); b[7] = [0, 0, w, Math.min(n, fl - 2), c, lk && lk[5] || (h * 7 % 1 < .5 ? '#4d7a5b' : '#96958f')]; }
+  if (st === 0 && fl >= 5 && !(lk && (lk[0] || lk[2]))) { const h = rand(Math.floor(x / 320) * 13.7 + Math.floor(y / 320) * 7.1), [w, n, c, rf] = at(ZONE.apt, window.REGION === 'yeosu' && h < .7 ? [['#efeee9', 0, 0], ['#f0ebdd', 0, 0], ['#e9e6de', 0, 0]][Math.floor(h * 4.2)] : SCH[Math.floor(h * SCH.length)]); b[7] = [0, 0, w, Math.min(n, fl - 2), c, rf || lk && lk[5] || (h * 7 % 1 < .6 ? '#46705a' : '#96958f')]; }
   if (st === 1 && !(lk && lk[0])) { const q = rand(id + 21); b.ks = fl <= 6 ? (q < .34 ? 'strip' : q < .6 ? 'villa' : q < .74 ? 'tsg' : q < .86 ? 'ht' : 0) : q < .4 ? 'strip' : q < .6 ? 'cw' : q < .7 ? 'ht' : 0; }
   const m = /^(\d{1,4})동?$/.exec(nm || ''); if (st === 0 && fl >= 5 && m) b.num = m[1];
   if ((st === 2 || st === undefined) && fl < 3 && !(lk && (lk[0] || lk[5])) && rand(id + 3) < at(ZONE.hip, .4)) { const q = boxOf(r); if (q && q.f > .72 && q.f <= 1.02) { b.hip = q.q; b[7] = [0, 0, lk && lk[2] || 0, 0, 0, TILES[Math.floor(rand(id + 9) * TILES.length)]]; } }
@@ -463,6 +468,17 @@ function cables() {
     if (l.t === 'H') for (let i = 0; i < n; i++) { const A = d[i], B = d[i + 1], m = Math.hypot(B[0] - A[0], B[1] - A[1]), rx = (B[1] - A[1]) / m * l.w / 2, ry = (A[0] - B[0]) / m * l.w / 2; g.q(...[[A, -1], [A, 1], [B, 1], [B, -1]].map(([q, e]) => g.v(q[0] + rx * e, q[1] + ry * e, q[2] - .45, .5, .5, .48))); }
     g.mesh(M, { cast: true, recv: false }); }
 }
+
+/* 이순신광장 회전교차로의 섬: 자리와 크기는 브이월드 항공사진을 눈으로 보고 잼. 동상의 모양과 높이는 추정 */
+const ROTARY = window.REGION === 'yeosu' ? [[39882.8, -39942.6, 13.6]] : [];
+function rotary(x, y, R, t) {
+  const g = new Geo(), z = terr(x, y), hit0 = roadAt(x + R + 6, y, z, 0) ? hit.z : z, b = Math.max(z, hit0), disc = (r, h, c) => { const o = g.v(x, y, h, ...c), I = Array.from({ length: 49 }, (_, i) => g.v(x + Math.cos(i / 48 * TAU) * r, y + Math.sin(i / 48 * TAU) * r, h, ...c)); for (let i = 0; i < 48; i++) g.i.push(o, I[i], I[i + 1]); }, wall = (r0, r1, h0, h1, c) => { for (let i = 0; i < 48; i++) { const A = i / 48 * TAU, B = (i + 1) / 48 * TAU, P = (q, r, h) => g.v(x + Math.cos(q) * r, y + Math.sin(q) * r, h, ...c, 0, 0, Math.cos(q), Math.sin(q), .2); g.q(P(A, r0, h0), P(B, r0, h0), P(B, r1, h1), P(A, r1, h1)); } };
+  const S = [.40, .39, .36], GR = [.20, .30, .11], BZ = [.16, .20, .16], ST = [.44, .42, .39]; wall(R, R, b - .6, b + .24, S); disc(R, b + .24, S); wall(10.8, 10.6, b + .2, b + 1, GR); wall(9.4, 9.6, b + .2, b + 1, GR); { const n = 48; for (let i = 0; i < n; i++) { const A = i / n * TAU, B = (i + 1) / n * TAU, P = (q, r) => g.v(x + Math.cos(q) * r, y + Math.sin(q) * r, b + 1, ...GR); g.q(P(A, 9.6), P(A, 10.6), P(B, 10.6), P(B, 9.6)); } } disc(9.4, b + .3, [.34, .26, .21]);
+  wall(3.6, 3.6, b, b + .9, ST); disc(3.6, b + .9, ST); wall(2.1, 1.7, b + .9, b + 6, ST); disc(1.7, b + 6, ST);
+  const cyl = (dx, dy, r0, r1, h0, h1) => { for (let i = 0; i < 12; i++) { const A = i / 12 * TAU, B = (i + 1) / 12 * TAU, P = (q, r, h) => g.v(x + dx + Math.cos(q) * r, y + dy + Math.sin(q) * r, h, ...BZ, 0, 0, Math.cos(q), Math.sin(q), .15); g.q(P(A, r0, h0), P(B, r0, h0), P(B, r1, h1), P(A, r1, h1)); } }, f = b + 6; cyl(0, 0, .95, .7, f, f + 1.9); cyl(0, 0, .7, .85, f + 1.9, f + 3.2); cyl(0, 0, .85, .3, f + 3.2, f + 3.5); cyl(0, 0, .32, .36, f + 3.5, f + 4.1); cyl(0, 0, .5, .12, f + 4.1, f + 4.7); cyl(0, 0, .06, .02, f + 4.7, f + 5.2); cyl(.95, 0, .26, .2, f + 1.7, f + 3.2); cyl(-.95, 0, .26, .2, f + 1.7, f + 3.2); cyl(.3, -1.05, .07, .05, f, f + 2.7);
+  g.mesh(std({ side: THREE.DoubleSide }), { cast: true });
+  if (!t.rot) { t.rot = 1; for (let i = 0; i < 16; i++) { const A = i / 16 * TAU, B = (i + 1) / 16 * TAU, s = [x + Math.cos(A) * R, y + Math.sin(A) * R, x + Math.cos(B) * R, y + Math.sin(B) * R, b - .5, b + 1]; s.x = false; wallIn(s, t); } }
+}
 let BK; function buildKit() {
   const TINT = { apt: ['#fffaf0', '#f3ead9', '#eef0ee', '#fff6e6'], office: ['#e9e9e6', '#c9cccd', '#ddd3c2', '#b4babd', '#a79c90', '#d2cfc8'], villa: ['#d9cdbd', '#b98468', '#e0dacd', '#c9c9c5', '#a5654e', '#cbbba6', '#b4b5b3', '#dcdcd8'], house: ['#fff8ea', '#efe3cd', '#e3e6e4', '#f2dcc2'], panel: ['#dfe6ea', '#a9bccb', '#e6e2d8', '#b6c6b2', '#8d9aa6'], shop: ['#ffffff'], strip: ['#fff6e4', '#d9cbb8', '#c4b2a0', '#eeeeea', '#b8a698', '#d6dadc'], tsg: ['#fff8ea', '#e2d3bd', '#cdb9a4', '#f0f0ee'], ht: ['#ffffff', '#efe4d2', '#e0d6cc', '#d8dee2'], cw: ['#ffffff', '#dfe8ee'] };
   for (const k in TINT) TINT[k] = TINT[k].map(col); TINT.gable = TINT.apt; const HEX = new Map(), hex = h => { let c = HEX.get(h); if (!c) HEX.set(h, c = col(h)); return c; };
@@ -489,7 +505,8 @@ let BK; function buildKit() {
     }
     const rc = rt ? hex(rt) : roofOf(b), rg = roofs, k = rg.p.length / 3; for (const q of o) rg.v(q.x, q.y, top, ...rc, q.x / 9, q.y / 9); for (const f of THREE.ShapeUtils.triangulateShape(o, [])) rg.i.push(...f.map(v => v + k));
     const inside = (x, y) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) if (o[i].y > y !== o[j].y > y && x < (o[j].x - o[i].x) * (y - o[i].y) / (o[j].y - o[i].y) + o[i].x) c = !c; return c; };
-    if (st === 0 && fl > 9) { if (inside(mx, my)) { box(rg, mx, my, top, 7, 5, 3.6, ba, [.95, .92, .86]); box(rg, mx, my, top + 3.6, 3, 3, 1.4, ba, [.8, .8, .78]); } }
+    if (st === 0 && fl > 9 && big > 26) { const ux = Math.cos(ba), uy = Math.sin(ba), m = Math.max(1, Math.round(big / 24)), I = r.reduce((a, _, i) => { if (i % 2) return a; const u = r[i] * ux + r[i + 1] * uy, v = r[i + 1] * ux - r[i] * uy; return [Math.min(a[0], u), Math.max(a[1], u), Math.min(a[2], v), Math.max(a[3], v)]; }, [1e9, -1e9, 1e9, -1e9]), wc = wt ? hex(wt) : [.95, .92, .86]; for (let i = 0; i < m; i++) for (const q of [.72, .5, .3]) { const u = lerp(I[0], I[1], (i + .5) / m), v = lerp(I[2], I[3], q), x = u * ux - v * uy, y = u * uy + v * ux; if (!inside(x, y) || !inside(x + ux * 2.4, y + uy * 2.4) || !inside(x - ux * 2.4, y - uy * 2.4)) continue; box(rg, x, y, top, 4.6, 4.2, 4.2, ba, wc); break; } }
+    else if (st === 0 && fl > 9) { if (inside(mx, my)) { box(rg, mx, my, top, 7, 5, 3.6, ba, [.95, .92, .86]); box(rg, mx, my, top + 3.6, 3, 3, 1.4, ba, [.8, .8, .78]); } }
     else if (big > 7) for (let i = 0; i < 4; i++) { const a = rand(id * 5 + i) * 6.3, d = big * .28 * rand(id * 7 + i), x = mx + Math.cos(a) * d, y = my + Math.sin(a) * d; if (inside(x, y) && inside(x + 1, y + 1) && inside(x - 1, y - 1)) i === 0 && st !== 3 ? box(rg, x, y, top, 3, 3.4, 2.5, ba, [.88, .85, .8]) : box(rg, x, y, top, 1.1, .8, 1, ba, [.86, .87, .87]); }
   };
   const wm = {}, rm = std({ map: TT('concrete') }), tm = std({ roughness: .75, side: THREE.DoubleSide, map: tex(64, 64, (g, w) => { const l = g.createLinearGradient(0, 0, w, 0); l.addColorStop(0, '#777'); l.addColorStop(.35, '#fff'); l.addColorStop(1, '#999'); g.fillStyle = l; g.fillRect(0, 0, w, w); g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 56, w, 8); }) }), sm = inject(new THREE.MeshBasicMaterial({ color: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, side: THREE.DoubleSide }), { head: 'attribute float k;varying float vk;', vert: 'vk=k;', body: 'diffuseColor.a=vk*vk*1.3;' }); tm.map.repeat.set(4, 2);
