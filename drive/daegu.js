@@ -19,11 +19,30 @@ async function image(n) {
   for (let i = 0; i < 2; i++) try { return await Promise.race([new THREE.TextureLoader().loadAsync('img/' + n + '.webp'), new Promise((_, no) => setTimeout(no, 15000))]); } catch { }
   const c = document.createElement('canvas'); c.width = c.height = 4; const g = c.getContext('2d'); g.fillStyle = n.endsWith('_n') ? '#8080ff' : n.endsWith('_m') ? '#ffd000' : '#b8b4aa'; g.fillRect(0, 0, 4, 4); return new THREE.CanvasTexture(c);
 }
+// gzip 풀기. DecompressionStream이 없는 옛 브라우저(iOS 16.3까지)에서는 직접 푼다
+function inflate(b) {
+  let p = 10, n = 0, hold = 0; const f = b[3]; if (f & 4) p += 2 + b[p] + b[p + 1] * 256; if (f & 8) while (b[p++]); if (f & 16) while (b[p++]); if (f & 2) p += 2;
+  const e = b.length, out = new Uint8Array(b[e - 4] | b[e - 3] << 8 | b[e - 2] << 16 | b[e - 1] << 24), bits = k => { while (n < k) { hold |= b[p++] << n; n += 8; } const v = hold & (1 << k) - 1; hold >>>= k; n -= k; return v; }; let o = 0;
+  const tree = L => { const c = new Uint16Array(16), at = new Uint16Array(16), s = new Uint16Array(L.length); for (const l of L) c[l]++; c[0] = 0; for (let i = 1; i < 16; i++) at[i] = at[i - 1] + c[i - 1]; L.forEach((l, i) => { if (l) s[at[l]++] = i; }); return { c, s }; };
+  const sym = t => { let code = 0, first = 0, i = 0; for (let l = 1; l < 16; l++) { code |= bits(1); const c = t.c[l]; if (code - c < first) return t.s[i + code - first]; i += c; first = first + c << 1; code <<= 1; } throw Error('gzip'); };
+  const LB = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258], DB = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+  for (let last = 0; !last;) { last = bits(1); const kind = bits(2); if (!kind) { hold = n = 0; const l = b[p] | b[p + 1] << 8; p += 4; out.set(b.subarray(p, p + l), o); o += l; p += l; continue; }
+    let lt, dt; if (kind === 1) { lt = tree(Array.from({ length: 288 }, (_, i) => i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8)); dt = tree(Array(30).fill(5)); } else { const nl = bits(5) + 257, nd = bits(5) + 1, nc = bits(4) + 4, cl = Array(19).fill(0), L = []; for (let i = 0; i < nc; i++) cl[[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15][i]] = bits(3); const ct = tree(cl); while (L.length < nl + nd) { const v = sym(ct); if (v < 16) L.push(v); else { const x = v === 16 ? L[L.length - 1] : 0; for (let k = v === 16 ? 3 + bits(2) : v === 17 ? 3 + bits(3) : 11 + bits(7); k--;) L.push(x); } } lt = tree(L.slice(0, nl)); dt = tree(L.slice(nl)); }
+    for (;;) { const v = sym(lt); if (v < 256) out[o++] = v; else if (v === 256) break; else { const i = v - 257, l = LB[i] + bits(i < 8 || i === 28 ? 0 : (i >> 2) - 1), q = sym(dt), d = DB[q] + bits(q < 4 ? 0 : (q >> 1) - 1); for (let k = 0; k < l; k++, o++) out[o] = out[o - d]; } } }
+  return out;
+}
+const gunzip = async b => window.DecompressionStream && !window.noDS ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : new TextDecoder().decode(inflate(b));
+// 칸은 2km 네모(4x4칸)마다 한 파일로 묶여 있다. 받은 묶음은 최근 것만 남긴다
+const packs = new Map(); function packOf(i, j) {
+  const k = (i >> 2) + '_' + (j >> 2); let p = packs.get(k); if (p) packs.delete(k); else { p = fetch(DIR + 'p/' + k + '.bin?' + C.v).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }); p.catch(() => packs.delete(k)); }
+  packs.set(k, p); if (packs.size > 16) packs.delete(packs.keys().next().value); return p;
+}
+async function tileText(i, j) { const b = await packOf(i, j), L = new Uint32Array(b, 0, 16), n = (i & 3) + 4 * (j & 3); let o = 64; for (let k = 0; k < n; k++) o += L[k]; return gunzip(new Uint8Array(b, o, L[n])); }
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-const SEAR = window.REGION === 'yeosu', DIR = SEAR ? 'yeosu/' : 'city/';      // 지역마다 자료 폴더만 다르다
+const SEAR = window.REGION !== 'daegu', DIR = SEAR ? window.REGION + '/' : 'city/';      // 지역마다 자료 폴더만 다르다
 let C, G, W, CARD, OX = 0, OY = 0, CUR = null;            // 대구 전체 자료, 길찾기 그래프, 지금 만드는 칸의 원점과 물체 목록
 async function load() {
-  const files = [[DIR + 'city.json', SEAR ? 460e3 : 1660e3], ['car.json', 1008e3]], total = files.reduce((s, f) => s + f[1], 0); let got = 0;
+  const files = [[DIR + 'city.json', { yeosu: 604e3, busan: 1200e3 }[window.REGION] || 1610e3], ['car.json', 1008e3]], total = files.reduce((s, f) => s + f[1], 0); let got = 0;
   const texs = Promise.all(IMG.map(async n => { TX[n] = await image(n); }));
   const data = await Promise.all(files.map(async ([f]) => {
     const r = await fetch(f); if (!r.ok) throw Error(f + ' ' + r.status); if (!r.body) return r.json(); const rd = r.body.getReader(), parts = [];
@@ -59,7 +78,7 @@ function want() {              // 차 앞쪽을 먼저 부른다
 }
 async function fetchTile(t) {
   tiles.set(t.k, t); inflight++; t.low = []; t.near = null;
-  try { const r = await fetch(DIR + 't/' + t.i + '_' + t.j + '.json?' + C.v); if (!r.ok) throw Error(r.status); const s = await r.text(); if (!t.dead) t.raw = s; } catch { t.fail = (t.fail || 0) + 1; setTimeout(() => { if (!t.dead) { tiles.delete(t.k); t.dead = true; } }, 1500); }     // 잠시 뒤 다시 부른다
+  try { const s = await tileText(t.i, t.j); if (!t.dead) t.raw = s; } catch { t.fail = (t.fail || 0) + 1; setTimeout(() => { if (!t.dead) { tiles.delete(t.k); t.dead = true; } }, 1500); }     // 잠시 뒤 다시 부른다
   inflight--;
 }
 const wipe = l => { for (const m of l) { scene.remove(m); if (m.isInstancedMesh) m.dispose(); if (!m.userData.shared) m.geometry.dispose(); } l.length = 0; };
@@ -87,7 +106,8 @@ const near2 = (x, y, r) => { for (const t of tiles.values()) if (tdist(t, x, y) 
 
 function* reg(t) {               // 도로, 벽, 지형을 등록한다
   const d = t.d_ = JSON.parse(t.raw), { x0, y0 } = t, N = d.n || []; t.raw = null; yield;
-  t.H = Float32Array.from(new Uint16Array(bytes(d.h).buffer), v => v / 50 + d.o); t.C = bytes(d.c); t.ks = new Set(); t.kw = new Set(); t.kt = new Set(); t.labels = []; t.sg = []; t.R = [];
+  for (let h = d.h, k = 1; k < 1849; k++) h[k] += k < 43 ? h[k - 1] : k % 43 ? h[k - 1] + h[k - 43] - h[k - 44] : h[k - 43];      // 이웃과의 차이로 적힌 높이를 되돌린다
+  t.H = Float32Array.from(d.h, v => v / 50 + d.o); t.C = Uint8Array.from(d.c, c => c.charCodeAt(0) - 48); d.h = d.c = null; t.ks = new Set(); t.kw = new Set(); t.kt = new Set(); t.labels = []; t.sg = []; t.R = [];
   const P3 = q => { const o = new Array(q.length); for (let i = 0; i < q.length; i += 3) { o[i] = x0 + q[i] / 10; o[i + 1] = y0 + q[i + 1] / 10; o[i + 2] = q[i + 2] / 100; } return o; }, P2 = q => q.map((v, i) => (i % 2 ? y0 : x0) + v / 10); t.P3 = P3; t.P2 = P2; let c = 0;
   for (const r of d.r || []) {
     const p = P3(r[10]), n = p.length / 3, s = new Float32Array(n); for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(p[i * 3] - p[i * 3 - 3], p[i * 3 + 1] - p[i * 3 - 2]);
@@ -749,7 +769,7 @@ function hud() {
   set('g', goal ? goal.name + '까지 ' + (route ? routeLen > 950 ? (routeLen / 1000).toFixed(1) + 'km' : Math.round(routeLen / 10) * 10 + 'm' : '길 없음') : '', v => ui.goal.textContent = v);
   set('s', near ? near.now + (near.s.ok ? 1 : 0) : '', v => { ui.light.hidden = !v; if (v) { ui.light.firstElementChild.style.background = { R: '#ff3b30', Y: '#ffc400', G: '#19d27a', L: '#19d27a' }[v[0]]; ui.light.lastElementChild.textContent = { R: '정지', Y: '황색, 정지 준비', G: '직진', L: '좌회전' }[v[0]] + (v[1] === '1' ? '' : ' (추정 신호등)'); } });
 }
-const KEY = SEAR ? 'drive-yeosu' : 'drive-daegu'; function save() { try { localStorage.setItem(KEY, JSON.stringify([...stamps].map(i => C.dest[i][0]))); } catch { } }
+const KEY = 'drive-' + window.REGION; function save() { try { localStorage.setItem(KEY, JSON.stringify([...stamps].map(i => C.dest[i][0]))); } catch { } }
 function drawDest() { ui.cnt.textContent = `스탬프 ${stamps.size}/${W.dest.length}`; ui.dest.replaceChildren(...W.dest.map((d, i) => { const l = document.createElement('li'), b = document.createElement('button'), s = document.createElement('small'), m = document.createElement('em'); b.append(d[0], s, m); s.textContent = d[1]; m.textContent = stamps.has(i) ? '스탬프 완료' : goal?.i === i ? '안내 중' : ''; b.dataset.i = i; if (goal?.i === i) b.className = 'sel'; l.append(b); return l; })); }
 function play(on) { run = on; ui.menu.hidden = on; ui.hud.hidden = !on; ui.map.hidden = true; camSnap = true; for (const k in keys) keys[k] = 0; if (on) { ui.go.textContent = '이어서 운전'; if (!ready) toast('출발 준비 중', 'wait'); } else drawDest(); }
 function bigMap(on) { ui.map.hidden = !on; run = !on; if (on) { if (!big.s) big.s = .12; big.x = car.x; big.y = car.y; drawBig(); } }
@@ -805,7 +825,7 @@ async function start() {
   for (const [a, b] of FACTS_()) { const r = ui.facts.insertRow(); r.insertCell().textContent = a; r.insertCell().textContent = b; } bind(); bindBig(); resize();
   const [SX, SY, SN] = C.start; Object.assign(car, { x: SX, y: SY, z: farH(SX, SY) }); const bar = ui.load.querySelector('i'), sp = ui.load.querySelector('span'); sp.textContent = SN + ' 도로와 건물을 세우는 중';
   for (let n = 0; ; n++) { T += .3; want(); pump(40); let a = 0, b = 0; for (const t of tiles.values()) if (t.d0 < 420) { b++; a += t.nearOk ? 1 : t.lowOk ? .5 : t.ok ? .3 : 0; } bar.style.width = (b ? a / b * 100 : 0) + '%'; if (b && near2(car.x, car.y, 420)) break; await new Promise(r => setTimeout(r, 4)); }
-  const s = nearestRoad(SX, SY, e => e.c >= 3 && e.c <= (SEAR ? 6 : 4)); placeOn(s.e, s.s, 1); fresh = true; want(); placeSignals(); T += 2; farLand(); tickPorts(); for (const c of ai) spawn(c, 40); drawDest(); tickSignals(0);
+  const s = nearestRoad(SX, SY, e => e.c >= (window.REGION === 'busan' ? 2 : 3) && e.c <= (window.REGION === 'yeosu' ? 6 : 4)); placeOn(s.e, s.s, 1); fresh = true; want(); placeSignals(); T += 2; farLand(); tickPorts(); for (const c of ai) spawn(c, 40); drawDest(); tickSignals(0);
   const open = () => { ready = true; ui.load.hidden = true; ui.go.hidden = false; ui.go.disabled = false; if (run) toast('출발!'); };
   window.game = { laneMid, car, keys, ai, step, draw, world, pump, want, tiles, jump, play, setGoal, destGoal, renderer, scene, RL, C, near2, nearestRoad, placeOn, at, terr, score, BMG, get R() { return [...RL.values()]; }, get sigA() { return sigA; }, get jobs() { return !!jobNow || inflight; }, get route() { return route; }, get routeLen() { return routeLen; }, cam: m => { camMode = m; camSnap = true; }, get goal() { return goal; } };
   ui.gl.addEventListener('webglcontextlost', () => window.fail('그래픽 메모리 부족'));
